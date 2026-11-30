@@ -270,10 +270,8 @@ export function ProductCard({ product, onAddToCart, sale }: ProductCardProps) {
         {/* Enquire about this item */}
         <ProductEnquiryButtons
           productName={product.name}
+          productUrl={`${window.location.origin}/shop/product/${product.id}`}
           size={selectedSize?.size}
-          school={product.school}
-          imageUrl={product.image}
-          soldOut={soldOut}
         />
 
         {/* Reviews */}

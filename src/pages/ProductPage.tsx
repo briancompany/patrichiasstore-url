@@ -335,9 +335,8 @@ export default function ProductPage() {
 
                 <ProductEnquiryButtons
                   productName={product.name}
-                  school={product.schools?.name || null}
-                  imageUrl={product.image_url}
-                  soldOut={!product.in_stock}
+                  productUrl={`${window.location.origin}/shop/product/${product.id}`}
+                  size={selectedSize || null}
                   className="flex-col sm:flex-row"
                 />
                 <p className="text-xs text-muted-foreground text-center">Open Mon–Sat, 8am–6pm · Countrywide delivery available</p>
