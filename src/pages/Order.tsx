@@ -11,7 +11,8 @@ import { CartItem } from '@/types/product';
 import { AlertTriangle, CreditCard, ShoppingBag, Store, MapPin, Loader2, Phone } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { createUuid, isUuid } from '@/lib/uuid';
+import { isUuid } from '@/lib/uuid';
+import { createPublicOrder } from '@/lib/public-order';
 import { STORAGE_KEYS, storageGet, storageRemove, storageSet } from '@/lib/persist';
 import { searchSchoolsFromDB, type DBSchoolResult } from '@/lib/api/schoolSearch';
 import { checkStockAvailability } from '@/hooks/useLiveStock';
@@ -108,15 +109,6 @@ export default function Order() {
     if (name === 'school') setSelectedSchoolId(null);
   };
 
-  const generateTrackingCode = () => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let code = 'PS-';
-    for (let i = 0; i < 6; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
@@ -152,43 +144,9 @@ export default function Order() {
         liveShortfallNote ? `Live stock check — ${liveShortfallNote}` : '',
       ].filter(Boolean).join(' | ') || null;
 
-      // Create the order (generate UUID client-side to avoid relying on returned rows)
-      const orderId = createUuid();
+      const isNewSchool = Boolean(formData.school.trim() && !selectedSchoolId);
 
-      const { error: orderError } = await supabase
-        .from('orders')
-        // NOTE: Do not chain .select() here; returning the inserted row can fail under stricter RLS in production.
-        .insert({
-          id: orderId,
-          customer_name: formData.fullName,
-          customer_phone: formData.phone,
-          customer_school: formData.school || null,
-          delivery_type: formData.deliveryType,
-          delivery_location: formData.deliveryType === 'delivery' ? formData.location : null,
-          notes: formData.notes || null,
-          total_amount: cartTotal,
-          payment_method: paymentMethod,
-          payment_status: 'pending',
-          is_special_order: isSpecialOrder,
-          special_order_note: isSpecialOrder ? finalSpecialOrderNote : null,
-          is_new_school: Boolean(formData.school.trim() && !selectedSchoolId),
-          linked_school_id: selectedSchoolId,
-          // Order must be saved first; payment comes after
-          status: formData.school.trim() && !selectedSchoolId ? 'new_school_setup' : 'pending',
-        });
-
-      if (orderError) throw orderError;
-
-      const { error: contactError } = await supabase.rpc('upsert_order_contact_email', {
-        _order_id: orderId,
-        _customer_email: formData.email,
-        _customer_name: formData.fullName,
-        _customer_phone: formData.phone,
-      });
-
-      if (contactError) throw contactError;
-
-      // Create order items - product_id must be UUID (fallback to null for non-UUID products)
+      // Create order items - product_id must be UUID (fallback to null for non-UUID products).
       const orderItems = cartItems.map((item) => {
         const sizeKey = `${item.product.id}::${item.selectedSize}`;
         const fallbackKey = `${item.product.id}::All sizes`;
@@ -197,7 +155,6 @@ export default function Order() {
         const itemShortfall = Math.min(item.quantity, remainingShortfall);
         shortfallByProduct.set(key, Math.max(0, remainingShortfall - itemShortfall));
         return {
-          order_id: orderId,
           product_id: isUuid(item.product.id) ? item.product.id : null,
           product_name: item.product.name,
           school_name: item.product.school || null,
@@ -212,9 +169,20 @@ export default function Order() {
         };
       });
 
-      const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
-
-      if (itemsError) throw itemsError;
+      const { orderId, trackingCode } = await createPublicOrder({
+        customer_name: formData.fullName,
+        customer_phone: formData.phone,
+        customer_school: formData.school || null,
+        delivery_type: formData.deliveryType,
+        delivery_location: formData.deliveryType === 'delivery' ? formData.location : null,
+        notes: formData.notes || null,
+        total_amount: cartTotal,
+        payment_method: paymentMethod,
+        is_special_order: isSpecialOrder,
+        special_order_note: isSpecialOrder ? finalSpecialOrderNote : null,
+        is_new_school: isNewSchool,
+        linked_school_id: selectedSchoolId,
+      }, orderItems, formData.email);
 
       // Convert the pending chatbot lead into this real order so the admin
       // notification count does not double-count the same request.
@@ -226,24 +194,13 @@ export default function Order() {
         if (linkError) console.warn('Could not link chatbot special-order lead:', linkError);
       }
 
-      // Generate tracking code (best-effort)
-      const trackingCode = generateTrackingCode();
-      const { error: trackingError } = await supabase.from('order_tracking').insert({
-        order_id: orderId,
-        tracking_code: trackingCode,
-      });
-
-      if (trackingError) {
-        console.warn('Tracking insert failed (continuing):', trackingError);
-      }
-
       supabase.functions.invoke('send-delivery-update', {
-        body: { orderId, statusUpdate: formData.school.trim() && !selectedSchoolId ? 'new_school_setup' : 'pending' },
+        body: { orderId, statusUpdate: isNewSchool ? 'new_school_setup' : 'pending' },
       }).catch(() => undefined);
 
       const paymentState = {
         orderId,
-        trackingCode: trackingError ? null : trackingCode,
+        trackingCode,
         total: cartTotal,
         customerName: formData.fullName,
         customerPhone: formData.phone,

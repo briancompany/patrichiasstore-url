@@ -10,7 +10,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
-import { createUuid, isUuid } from '@/lib/uuid';
+import { isUuid } from '@/lib/uuid';
+import { createPublicOrder } from '@/lib/public-order';
 import { STORAGE_KEYS, storageGet, storageRemove, storageSet } from '@/lib/persist';
 import { ChevronLeft, ShoppingBag, Printer, MapPin, Store, Loader2, CreditCard, Phone, AlertTriangle, Truck } from 'lucide-react';
 import { DeliveryCostCalculator } from '@/components/DeliveryCostCalculator';
@@ -122,15 +123,6 @@ export default function Checkout() {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const generateTrackingCode = () => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let code = 'PS-';
-    for (let i = 0; i < 6; i++) {
-      code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-  };
-
   const placeOrder = async (
     shortfallList: { product_id: string; product_name: string; size: string; requested: number; available: number }[],
     note: string,
@@ -145,44 +137,7 @@ export default function Checkout() {
         .map((s) => `${s.product_name} (size ${s.size}): wants ${s.requested}, available ${s.available}`)
         .join('; ');
 
-      // Create the order with new school flag (generate UUID client-side to avoid relying on returned rows)
-      const orderId = createUuid();
-
-      const { error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          id: orderId,
-          customer_name: formData.fullName,
-          customer_phone: formData.phone,
-          customer_school: selectedSchool?.name || null,
-          delivery_type: formData.deliveryType,
-          delivery_location: formData.deliveryType === 'delivery' ? formData.location : null,
-          notes: formData.notes || null,
-          is_special_order: isSpecialOrder,
-          special_order_note: isSpecialOrder
-            ? [note.trim(), `Shortfall — ${shortfallSummary}`].filter(Boolean).join(' | ')
-            : null,
-          total_amount: grandTotal,
-          payment_method: paymentMethod,
-          payment_status: 'pending',
-          // Order must be saved first; payment comes after
-          status: isNewSchool ? 'new_school_setup' : 'pending',
-          is_new_school: isNewSchool,
-          linked_school_id: selectedSchool?.id || null,
-        });
-
-      if (orderError) throw orderError;
-
-      const { error: contactError } = await supabase.rpc('upsert_order_contact_email', {
-        _order_id: orderId,
-        _customer_email: formData.email,
-        _customer_name: formData.fullName,
-        _customer_phone: formData.phone,
-      });
-
-      if (contactError) throw contactError;
-
-      // Create order items - product_id must be UUID (fallback to null for non-UUID products)
+      // Create order items - product_id must be UUID (fallback to null for non-UUID products).
       const orderItems = cart.map((item) => {
         const sizeKey = `${item.product.id}::${item.selectedSize}`;
         const fallbackKey = `${item.product.id}::All sizes`;
@@ -191,7 +146,6 @@ export default function Checkout() {
         const itemShortfall = Math.min(item.quantity, remainingShortfall);
         shortfallMap.set(key, Math.max(0, remainingShortfall - itemShortfall));
         return {
-          order_id: orderId,
           product_id: isUuid(item.product.id) ? item.product.id : null,
           product_name: item.product.name,
           school_name: selectedSchool?.name || null,
@@ -206,20 +160,22 @@ export default function Checkout() {
         };
       });
 
-      const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
-
-      if (itemsError) throw itemsError;
-
-      // Generate tracking code (best-effort)
-      const trackingCode = generateTrackingCode();
-      const { error: trackingError } = await supabase.from('order_tracking').insert({
-        order_id: orderId,
-        tracking_code: trackingCode,
-      });
-
-      if (trackingError) {
-        console.warn('Tracking insert failed (continuing):', trackingError);
-      }
+      const { orderId, trackingCode } = await createPublicOrder({
+        customer_name: formData.fullName,
+        customer_phone: formData.phone,
+        customer_school: selectedSchool?.name || null,
+        delivery_type: formData.deliveryType,
+        delivery_location: formData.deliveryType === 'delivery' ? formData.location : null,
+        notes: formData.notes || null,
+        is_special_order: isSpecialOrder,
+        special_order_note: isSpecialOrder
+          ? [note.trim(), `Shortfall — ${shortfallSummary}`].filter(Boolean).join(' | ')
+          : null,
+        total_amount: grandTotal,
+        payment_method: paymentMethod,
+        is_new_school: isNewSchool,
+        linked_school_id: selectedSchool?.id || null,
+      }, orderItems, formData.email);
 
       // Confirmation email for every successfully placed order.
       supabase.functions
@@ -230,7 +186,7 @@ export default function Checkout() {
 
       const paymentState = {
         orderId,
-        trackingCode: trackingError ? null : trackingCode,
+        trackingCode,
         total: grandTotal,
         customerName: formData.fullName,
         customerPhone: formData.phone,

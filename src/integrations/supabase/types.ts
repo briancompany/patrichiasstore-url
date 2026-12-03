@@ -1693,6 +1693,10 @@ export type Database = {
         }
         Returns: Json
       }
+      create_public_order_with_items: {
+        Args: { _email: string; _items: Json; _order: Json }
+        Returns: Json
+      }
       deduct_order_stock: { Args: { _order_id: string }; Returns: boolean }
       enqueue_payment_task: {
         Args: { _callback_url: string; _order_id: string }
