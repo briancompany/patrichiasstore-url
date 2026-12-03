@@ -173,6 +173,15 @@ export default function ProductPage() {
         ],
       },
     });
+
+    return () => {
+      const currentCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (currentCanonical?.href === canonicalUrl) currentCanonical.remove();
+      for (const hreflang of ['en-KE', 'x-default']) {
+        const alternateLink = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${hreflang}"]`);
+        if (alternateLink?.href === canonicalUrl) alternateLink.href = `${window.location.origin}/`;
+      }
+    };
   }, [product, productId]);
 
   const handleOrder = () => {
