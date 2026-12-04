@@ -76,25 +76,40 @@ export default function AdminProducts() {
   }, []);
 
   const fetchProducts = async () => {
-    const [{ data, error }, { data: schoolLinks, error: linksError }] = await Promise.all([
-      supabase.from('products').select('*, schools(name)').order('created_at', { ascending: false }),
-      supabase.from('school_products' as any).select('product_id, school_id, school:schools(name)'),
-    ]);
+    try {
+      // The product inventory is the primary request. Optional school-assignment
+      // metadata must never prevent the admin inventory from loading.
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    if (error || linksError) {
-      toast.error('Error fetching products');
-      console.error(error || linksError);
-    } else {
+      if (error) throw error;
+
+      const [{ data: schoolLinks, error: linksError }, { data: schoolRows, error: schoolsError }] = await Promise.all([
+        supabase.from('school_products' as any).select('product_id, school_id'),
+        supabase.from('schools').select('id, name'),
+      ]);
+
+      if (linksError) console.error('Could not load product-school assignments:', linksError);
+      if (schoolsError) console.error('Could not load school names for products:', schoolsError);
+
+      const schoolNames = new Map((schoolRows || []).map((school) => [school.id, school.name]));
       const assignments = new Map<string, { ids: string[]; names: string[] }>();
-      ((schoolLinks || []) as unknown as Array<{ product_id: string; school_id: string; school: { name: string } | null }>).forEach((link) => {
-        const current = assignments.get(link.product_id) || { ids: [], names: [] };
-        if (!current.ids.includes(link.school_id)) current.ids.push(link.school_id);
-        if (link.school?.name && !current.names.includes(link.school.name)) current.names.push(link.school.name);
-        assignments.set(link.product_id, current);
-      });
+
+      if (!linksError) {
+        ((schoolLinks || []) as unknown as Array<{ product_id: string; school_id: string }>).forEach((link) => {
+          const current = assignments.get(link.product_id) || { ids: [], names: [] };
+          if (!current.ids.includes(link.school_id)) current.ids.push(link.school_id);
+          const name = schoolNames.get(link.school_id);
+          if (name && !current.names.includes(name)) current.names.push(name);
+          assignments.set(link.product_id, current);
+        });
+      }
+
       const mapped = (data || []).map((p) => {
         const linked = assignments.get(p.id);
-        const legacySchoolName = (p.schools as { name: string } | null)?.name;
+        const legacySchoolName = p.school_id ? schoolNames.get(p.school_id) : undefined;
         return {
           ...p,
           stock_quantity: Number(p.stock_quantity ?? 0),
@@ -104,8 +119,12 @@ export default function AdminProducts() {
         };
       });
       setProducts(mapped);
+    } catch (error) {
+      toast.error('Error fetching products');
+      console.error('Admin product inventory fetch failed:', error);
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   const fetchProductTypes = async () => { const { data } = await supabase.from('product_types').select('slug, name').order('sort_order').order('name'); setProductTypes(data || []); };
