@@ -79,6 +79,7 @@ function card(p, schoolName) {
     "</p>" + price + "<p>" + (p.in_stock ? "Listed as in stock" : "Currently out of stock — contact us to confirm availability") + "</p></article>";
 }
 
+// School and product associations are read at build time; redeploy after changing them in Supabase.
 const template = await readFile(path.join(DIST, "index.html"), "utf8");
 const [allSchools, products, schoolProducts] = await Promise.all([
   rows("schools", "id,name,logo_url,updated_at", "name.asc"),
