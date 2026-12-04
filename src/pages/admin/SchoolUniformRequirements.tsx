@@ -12,7 +12,7 @@ import { Download, FileUp, Loader2, RefreshCw } from 'lucide-react';
 type School = { id: string; name: string };
 type Requirement = { id: string; school_id: string; uniform_type: string; colour: string; specification: string | null; school?: { name: string } | null };
 
-const TEMPLATE = 'school_name,uniform_type,colour,specification\nSt Peter\'s Mumias Boys High School,Long-sleeved shirt,Sky blue,Maroon collar lining; school badge\n';
+const TEMPLATE = 'school_name,uniform_type,colour,specification\\nSt Peters Mumias Boys,Long-sleeved shirt,Sky blue,Maroon collar lining; school badge\\n';
 
 function parseCsvLine(line: string): string[] {
   const cells: string[] = [];
