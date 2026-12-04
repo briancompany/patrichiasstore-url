@@ -29,6 +29,13 @@ interface School {
   name: string;
 }
 
+interface UniformRequirement {
+  school_id: string;
+  uniform_type: string;
+  colour: string;
+  specification: string | null;
+}
+
 const defaultSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
 const categoryKey = (value: string) => {
@@ -60,6 +67,7 @@ export default function ProductForm() {
   const [isSaving, setIsSaving] = useState(false);
   const [schools, setSchools] = useState<School[]>([]);
   const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
+  const [schoolRequirements, setSchoolRequirements] = useState<UniformRequirement[]>([]);
   const [schoolSearch, setSchoolSearch] = useState('');
   const [uniformTypes, setUniformTypes] = useState<{ value: string; label: string }[]>([]);
   const [pricingByType, setPricingByType] = useState<Record<string, { size: string; price: number }[]>>({});
@@ -86,6 +94,30 @@ export default function ProductForm() {
       fetchProduct();
     }
   }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadSchoolRequirements = async () => {
+      if (selectedSchoolIds.length === 0) {
+        setSchoolRequirements([]);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('school_uniform_requirements' as any)
+        .select('school_id, uniform_type, colour, specification')
+        .in('school_id', selectedSchoolIds)
+        .order('uniform_type');
+      if (cancelled) return;
+      if (error) {
+        console.error('Could not load school uniform requirements:', error);
+        setSchoolRequirements([]);
+        return;
+      }
+      setSchoolRequirements((data || []) as unknown as UniformRequirement[]);
+    };
+    void loadSchoolRequirements();
+    return () => { cancelled = true; };
+  }, [selectedSchoolIds]);
 
   const fetchUniformTypes = async () => { const { data } = await supabase.from('product_types').select('slug, name').eq('is_active', true).order('sort_order').order('name'); setUniformTypes((data || []).map(item => ({ value: item.slug, label: item.name }))); };
 
@@ -445,6 +477,42 @@ export default function ProductForm() {
                   {selectedSchoolIds.length} school{selectedSchoolIds.length === 1 ? '' : 's'} selected
                 </p>
               </div>
+
+              {selectedSchoolIds.length > 0 && (
+                <div className="rounded-lg border p-4 space-y-3">
+                  <div>
+                    <h3 className="font-semibold text-sm">School uniform requirements for selected schools</h3>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Reference only. Use these details to guide your product entry and manual school assignment. Nothing is matched or assigned automatically.
+                    </p>
+                  </div>
+                  {schoolRequirements.length > 0 ? (
+                    <div className="space-y-3">
+                      {selectedSchoolIds.map((schoolId) => {
+                        const school = schools.find((item) => item.id === schoolId);
+                        const rows = schoolRequirements.filter((item) => item.school_id === schoolId);
+                        if (!rows.length) return null;
+                        return (
+                          <div key={schoolId} className="space-y-1">
+                            <p className="text-sm font-medium">{school?.name || 'Selected school'}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {rows.map((item, index) => (
+                                <div key={`${schoolId}-${item.uniform_type}-${item.colour}-${index}`} className="rounded-md bg-muted/60 p-2">
+                                  <p className="text-sm font-medium">{item.uniform_type}</p>
+                                  <p className="text-xs text-muted-foreground">Required colour: {item.colour}</p>
+                                  {item.specification && <p className="text-xs text-muted-foreground mt-1">{item.specification}</p>}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No uniform requirements have been recorded for the selected school(s) yet. You can still assign this product manually.</p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <Label htmlFor="colors">Colours (separate multiple colours with commas)</Label>
