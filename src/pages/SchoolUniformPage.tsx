@@ -59,7 +59,11 @@ export default function SchoolUniformPage() {
         return;
       }
 
-      const match = schools.find((s) => slugify(s.name) === schoolSlug);
+      // Accept legacy numbered URLs, then replace them with the clean school slug.
+      const unnumberedLegacySlug = (schoolSlug || '').replace(/^\d+-/, '');
+      const match = schools.find((s) =>
+        slugify(s.name) === schoolSlug || slugify(s.name) === unnumberedLegacySlug
+      );
 
       if (!match) {
         setNotFound(true);
@@ -69,18 +73,32 @@ export default function SchoolUniformPage() {
 
       setSchool(match);
 
-      const { data: productData } = await supabase
-        .from('products')
-        .select('id, name, type, description, image_url, sizes, in_stock, stock_quantity')
-        .eq('school_id', match.id)
-        .order('type')
-        .range(0, 999);
+      // New many-to-many links plus the legacy school_id during the transition.
+      const [{ data: schoolLinks }, { data: legacyProducts }] = await Promise.all([
+        supabase
+          .from('school_products' as any)
+          .select('product:products(id, name, type, description, image_url, sizes, in_stock, stock_quantity)')
+          .eq('school_id', match.id)
+          .range(0, 999),
+        supabase
+          .from('products')
+          .select('id, name, type, description, image_url, sizes, in_stock, stock_quantity')
+          .eq('school_id', match.id)
+          .range(0, 999),
+      ]);
 
-      const mapped = (productData || []).map((p) => ({
-        ...p,
-        sizes: (p.sizes as unknown as ProductSize[]) || [],
-      }));
+      const linkedProducts = ((schoolLinks || []) as unknown as Array<{ product: Product | null }>)
+        .map((link) => link.product)
+        .filter((product): product is Product => Boolean(product));
+      const uniqueProducts = new Map<string, Product>();
+      [...linkedProducts, ...(legacyProducts || [])].forEach((product) => {
+        uniqueProducts.set(product.id, {
+          ...product,
+          sizes: (product.sizes as unknown as ProductSize[]) || [],
+        });
+      });
 
+      const mapped = [...uniqueProducts.values()].sort((a, b) => a.type.localeCompare(b.type));
       setProducts(mapped);
       setIsLoading(false);
     };
@@ -100,7 +118,7 @@ export default function SchoolUniformPage() {
 
     const title = `${school.name} Uniform | Patrichia Kavingo Store`;
     const description = `Shop ${school.name} school uniform in Nairobi. Affordable tracksuits, T-shirts, shorts and accessories at Uhuru Market, Jogoo Road. Call +254 726 075 180.`;
-    const canonicalUrl = `${window.location.origin}/uniform-shop/school/${schoolSlug}`;
+    const canonicalUrl = `${window.location.origin}/uniform-shop/school/${slugify(school.name)}`;
 
     document.title = title;
 
