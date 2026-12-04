@@ -110,7 +110,7 @@ export default function ProductForm() {
       if (key) viewCounts.set(key, (viewCounts.get(key) || 0) + 1);
     });
     const rankedSchools = (schoolRows || [])
-      .filter((school) => Boolean(school.name?.trim()) && !/^(?:#+|\\*+|\\d+\\.)\\s*/.test(school.name.trim()))
+      .filter((school) => Boolean(school.name?.trim()) && !/^(?:#+|\*+|\d+\.)\s*/.test(school.name.trim()))
       .sort((a, b) => {
         const views = (viewCounts.get(b.name.trim().toLowerCase()) || 0) - (viewCounts.get(a.name.trim().toLowerCase()) || 0);
         return views || a.name.localeCompare(b.name);
@@ -132,7 +132,7 @@ export default function ProductForm() {
       supabase.from('school_products' as any).select('school_id').eq('product_id', id),
       Promise.resolve({ data: (data.sizes as unknown as SizePrice[]) || [] }),
     ]);
-    const linkedSchoolIds = ((schoolLinks || []) as Array<{ school_id: string }>).map((link) => link.school_id);
+    const linkedSchoolIds = ((schoolLinks || []) as unknown as Array<{ school_id: string }>).map((link) => link.school_id);
     setSelectedSchoolIds([...new Set(linkedSchoolIds.length ? linkedSchoolIds : (data.school_id ? [data.school_id] : []))]);
     const sizesData = sizesDataRaw || [];
 
@@ -292,7 +292,7 @@ export default function ProductForm() {
         .select('school_id')
         .eq('product_id', savedProductId);
       if (existingLinksError) throw existingLinksError;
-      const removedSchoolIds = ((existingLinks || []) as Array<{ school_id: string }>)
+      const removedSchoolIds = ((existingLinks || []) as unknown as Array<{ school_id: string }>)
         .map((link) => link.school_id)
         .filter((schoolId) => !selectedSchoolIds.includes(schoolId));
       for (const schoolId of removedSchoolIds) {
