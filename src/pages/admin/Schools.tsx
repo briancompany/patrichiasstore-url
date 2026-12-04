@@ -287,7 +287,7 @@ export default function AdminSchools() {
         ids.add(productId);
         productsBySchool.set(schoolId, ids);
       };
-      ((schoolLinks || []) as Array<{ school_id: string; product_id: string }>).forEach((link) => addProduct(link.school_id, link.product_id));
+      ((schoolLinks || []) as unknown as Array<{ school_id: string; product_id: string }>).forEach((link) => addProduct(link.school_id, link.product_id));
       (legacyProducts || []).forEach((product) => {
         if (product.school_id) addProduct(product.school_id, product.id);
       });
