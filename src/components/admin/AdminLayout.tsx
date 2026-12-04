@@ -34,7 +34,7 @@ const navItems = [
   { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
   { name: 'Products', path: '/admin/products', icon: Package },
   { name: 'Schools', path: '/admin/schools', icon: School },
-  { name: 'Uniform Requirements', path: '/admin/school-uniform-requirements', icon: ClipboardCheck },
+  { name: 'Uniform Requirements CSV', path: '/admin/school-uniform-requirements', icon: ClipboardCheck },
   { name: 'Pricing', path: '/admin/pricing', icon: Tag },
   { name: 'Orders', path: '/admin/orders', icon: ClipboardList },
   { name: 'Payments', path: '/admin/payments', icon: CreditCard },
