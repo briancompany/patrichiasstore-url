@@ -138,16 +138,21 @@ export default function UniformShop() {
   // Fetch products when school is selected from DB
   const fetchProductsForSchool = async (schoolId: string) => {
     setIsLoading(true);
-    const { data, error } = await supabase
-      .from('products')
-      .select('*, schools(id, name, logo_url)')
-      .eq('school_id', schoolId)
-      .order('type');
+    const { data: links, error } = await supabase
+      .from('school_products' as any)
+      .select('product:products(*)')
+      .eq('school_id', schoolId);
 
     if (error) {
       toast.error('Error fetching products');
+      setProducts([]);
     } else {
-      const mapped = (data || []).map((p) => ({
+      const linkedProducts = ((links || []) as unknown as Array<{ product: Product | null }>)
+        .map((link) => link.product)
+        .filter((product): product is Product => Boolean(product));
+      // Deduplicate defensively by the canonical product UUID.
+      const uniqueProducts = [...new Map(linkedProducts.map((product) => [product.id, product])).values()];
+      const mapped = uniqueProducts.map((p) => ({
         ...p,
         sizes: pricingChart[p.type]?.length
           ? pricingChart[p.type].map((entry) => ({ ...entry, stock: ((p.sizes as unknown as ProductSize[]) || []).find((size) => size.size === entry.size)?.stock }))
