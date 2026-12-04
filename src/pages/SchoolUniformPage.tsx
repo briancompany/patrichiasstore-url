@@ -27,6 +27,8 @@ interface Product {
   stock_quantity: number;
 }
 
+interface UniformRequirement { id: string; uniform_type: string; colour: string; specification: string | null; }
+
 interface School {
   id: string;
   name: string;
@@ -39,6 +41,7 @@ export default function SchoolUniformPage() {
   const navigate = useNavigate();
   const [school, setSchool] = useState<School | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [requirements, setRequirements] = useState<UniformRequirement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -77,7 +80,7 @@ export default function SchoolUniformPage() {
       setSchool(match);
 
       // New many-to-many links plus the legacy school_id during the transition.
-      const [{ data: schoolLinks }, { data: legacyProducts }] = await Promise.all([
+      const [{ data: schoolLinks }, { data: legacyProducts }, { data: requirementRows }] = await Promise.all([
         supabase
           .from('school_products' as any)
           .select('product:products(id, name, type, description, image_url, sizes, in_stock, stock_quantity)')
@@ -88,6 +91,7 @@ export default function SchoolUniformPage() {
           .select('id, name, type, description, image_url, sizes, in_stock, stock_quantity')
           .eq('school_id', match.id)
           .range(0, 999),
+        supabase.from('school_uniform_requirements' as any).select('id,uniform_type,colour,specification').eq('school_id', match.id).order('uniform_type'),
       ]);
 
       const linkedProducts = ((schoolLinks || []) as unknown as Array<{ product: Product | null }>)
@@ -103,6 +107,7 @@ export default function SchoolUniformPage() {
 
       const mapped = [...uniqueProducts.values()].sort((a, b) => a.type.localeCompare(b.type));
       setProducts(mapped);
+      setRequirements((requirementRows || []) as unknown as UniformRequirement[]);
       setIsLoading(false);
     };
 
@@ -259,6 +264,22 @@ export default function SchoolUniformPage() {
             <p className="text-muted-foreground">Uhuru Market, Jogoo Road, Nairobi</p>
           </div>
         </div>
+
+        {requirements.length > 0 && (
+          <section className="mb-6 rounded-xl border bg-card p-4">
+            <h2 className="text-lg font-semibold mb-3">Uniform requirements</h2>
+            <p className="text-sm text-muted-foreground mb-3">Required uniform types and colours for this school. Product availability is shown separately below.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {requirements.map((item) => (
+                <div key={item.id} className="rounded-lg border p-3">
+                  <p className="font-medium">{item.uniform_type}</p>
+                  <p className="text-sm text-muted-foreground">Colour: {item.colour}</p>
+                  {item.specification && <p className="text-xs text-muted-foreground mt-1">{item.specification}</p>}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {products.length === 0 ? (
           <Card className="border-primary/20">
