@@ -24,7 +24,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { supabase } from '@/integrations/supabase/client';
-import { Plus, Search, Edit, Trash2, Package } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { StockControl } from '@/components/admin/StockControl';
 import { StockBadge } from '@/components/StockBadge';
@@ -63,6 +63,7 @@ export default function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [schools, setSchools] = useState<School[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterSchool, setFilterSchool] = useState('all');
   const [filterType, setFilterType] = useState('all');
@@ -76,6 +77,7 @@ export default function AdminProducts() {
   }, []);
 
   const fetchProducts = async () => {
+    setFetchError(null);
     try {
       // The product inventory is the primary request. Optional school-assignment
       // metadata must never prevent the admin inventory from loading.
@@ -120,7 +122,9 @@ export default function AdminProducts() {
       });
       setProducts(mapped);
     } catch (error) {
-      toast.error('Error fetching products');
+      const message = error instanceof Error ? error.message : String(error);
+      setFetchError(message);
+      toast.error(`Could not load products: ${message}`);
       console.error('Admin product inventory fetch failed:', error);
     } finally {
       setIsLoading(false);
@@ -179,12 +183,20 @@ export default function AdminProducts() {
             <h1 className="text-3xl font-bold text-foreground">Products</h1>
             <p className="text-muted-foreground">Manage your uniform inventory</p>
           </div>
-          <Button asChild>
-            <Link to="/admin/products/new">
-              <Plus className="h-4 w-4 mr-2" />
-              Add Product
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/admin/school-uniform-requirements">
+                <Upload className="h-4 w-4 mr-2" />
+                Bulk Upload Requirements
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link to="/admin/products/new">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Product
+              </Link>
+            </Button>
+          </div>
         </div>
 
         <ProductTypeManager />
@@ -244,6 +256,15 @@ export default function AdminProducts() {
           <div className="flex items-center justify-center h-64">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
           </div>
+        ) : fetchError ? (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+              <Package className="h-12 w-12 text-destructive mb-4" />
+              <h3 className="text-lg font-semibold mb-2">Products could not be loaded</h3>
+              <p className="text-sm text-muted-foreground mb-4 max-w-2xl break-words">{fetchError}</p>
+              <Button onClick={() => { setIsLoading(true); void fetchProducts(); }}>Retry loading products</Button>
+            </CardContent>
+          </Card>
         ) : filteredProducts.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
