@@ -241,9 +241,9 @@ export default function ProductForm() {
 
       const productData = {
         name: formData.name,
-        // Keep the legacy single-school field populated only for a single assignment.
-        // Multi-school associations live in school_products and never duplicate products.
-        school_id: selectedSchoolIds.length === 1 ? selectedSchoolIds[0] : null,
+        // Keep one primary school in the legacy field so older global-catalogue queries
+        // continue excluding school-specific products. All assignments remain in school_products.
+        school_id: selectedSchoolIds[0] || null,
         type: formData.type as import('@/integrations/supabase/types').Database['public']['Enums']['uniform_type'],
         description: formData.description || null,
         colors: [...new Set(formData.colors.map((color) => color.trim().toLowerCase()).filter(Boolean))],
