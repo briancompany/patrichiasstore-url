@@ -35,6 +35,7 @@ const AdminProducts = lazy(() => import("./pages/admin/Products"));
 const ProductForm = lazy(() => import("./pages/admin/ProductForm"));
 const AdminOrders = lazy(() => import("./pages/admin/Orders"));
 const AdminSchools = lazy(() => import("./pages/admin/Schools"));
+const SchoolUniformRequirements = lazy(() => import("./pages/admin/SchoolUniformRequirements"));
 const AdminUsers = lazy(() => import("./pages/admin/Users"));
 const AdminDiscounts = lazy(() => import("./pages/admin/Discounts"));
 const AdminAnalytics = lazy(() => import("./pages/admin/Analytics"));
@@ -113,6 +114,7 @@ const App = () => (
             <Route path="/admin/orders" element={<LazyPage><AdminOrders /></LazyPage>} />
             <Route path="/admin/schools" element={<LazyPage><AdminSchools /></LazyPage>} />
             <Route path="/admin/schools/new" element={<LazyPage><AdminSchools /></LazyPage>} />
+            <Route path="/admin/school-uniform-requirements" element={<LazyPage><SchoolUniformRequirements /></LazyPage>} />
             <Route path="/admin/users" element={<LazyPage><AdminUsers /></LazyPage>} />
             <Route path="/admin/discounts" element={<LazyPage><AdminDiscounts /></LazyPage>} />
             <Route path="/admin/analytics" element={<LazyPage><AdminAnalytics /></LazyPage>} />
