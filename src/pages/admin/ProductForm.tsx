@@ -100,8 +100,22 @@ export default function ProductForm() {
   };
 
   const fetchSchools = async () => {
-    const { data } = await supabase.from('schools').select('id, name').order('name');
-    setSchools(data || []);
+    const [{ data: schoolRows }, { data: viewEvents }] = await Promise.all([
+      supabase.from('schools').select('id, name'),
+      supabase.from('visitor_events').select('school').eq('event_type', 'school_viewed').order('created_at', { ascending: false }).limit(10000),
+    ]);
+    const viewCounts = new Map<string, number>();
+    (viewEvents || []).forEach((event) => {
+      const key = String(event.school || '').trim().toLowerCase();
+      if (key) viewCounts.set(key, (viewCounts.get(key) || 0) + 1);
+    });
+    const rankedSchools = (schoolRows || [])
+      .filter((school) => Boolean(school.name?.trim()) && !/^(?:#+|\\*+|\\d+\\.)\\s*/.test(school.name.trim()))
+      .sort((a, b) => {
+        const views = (viewCounts.get(b.name.trim().toLowerCase()) || 0) - (viewCounts.get(a.name.trim().toLowerCase()) || 0);
+        return views || a.name.localeCompare(b.name);
+      });
+    setSchools(rankedSchools);
   };
 
   const fetchProduct = async () => {
