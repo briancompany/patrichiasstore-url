@@ -59,6 +59,8 @@ export default function ProductForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [schools, setSchools] = useState<School[]>([]);
+  const [selectedSchoolIds, setSelectedSchoolIds] = useState<string[]>([]);
+  const [schoolSearch, setSchoolSearch] = useState('');
   const [uniformTypes, setUniformTypes] = useState<{ value: string; label: string }[]>([]);
   const [pricingByType, setPricingByType] = useState<Record<string, { size: string; price: number }[]>>({});
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -112,7 +114,13 @@ export default function ProductForm() {
       return;
     }
 
-    const sizesData = (data.sizes as unknown as SizePrice[]) || [];
+    const [{ data: schoolLinks }, { data: sizesDataRaw }] = await Promise.all([
+      supabase.from('school_products' as any).select('school_id').eq('product_id', id),
+      Promise.resolve({ data: (data.sizes as unknown as SizePrice[]) || [] }),
+    ]);
+    const linkedSchoolIds = ((schoolLinks || []) as Array<{ school_id: string }>).map((link) => link.school_id);
+    setSelectedSchoolIds([...new Set(linkedSchoolIds.length ? linkedSchoolIds : (data.school_id ? [data.school_id] : []))]);
+    const sizesData = sizesDataRaw || [];
 
     setFormData({
       name: data.name,
@@ -219,7 +227,9 @@ export default function ProductForm() {
 
       const productData = {
         name: formData.name,
-        school_id: formData.school_id || null,
+        // Keep the legacy single-school field populated only for a single assignment.
+        // Multi-school associations live in school_products and never duplicate products.
+        school_id: selectedSchoolIds.length === 1 ? selectedSchoolIds[0] : null,
         type: formData.type as import('@/integrations/supabase/types').Database['public']['Enums']['uniform_type'],
         description: formData.description || null,
         colors: [...new Set(formData.colors.map((color) => color.trim().toLowerCase()).filter(Boolean))],
@@ -229,9 +239,9 @@ export default function ProductForm() {
         sizes: JSON.parse(JSON.stringify(savedSizes)),
       };
 
+      let savedProductId = id || '';
       if (isEditing) {
         const { error } = await supabase.from('products').update(productData).eq('id', id);
-
         if (error) throw error;
         let restockEmailError = false;
         if (productData.in_stock && productData.stock_quantity > 0) {
@@ -243,17 +253,44 @@ export default function ProductForm() {
             console.error('Back-in-stock notification failed:', notifyError);
           }
         }
-        toast.success('Product updated successfully');
         if (restockEmailError) {
           toast.error('Product saved, but restock emails could not be sent. Please retry from the stock controls.');
         }
       } else {
-        const { error } = await supabase.from('products').insert(productData);
-
-        if (error) throw error;
-        toast.success('Product created successfully');
+        const { data: created, error } = await supabase.from('products').insert(productData).select('id').single();
+        if (error || !created) throw error || new Error('Product could not be created');
+        savedProductId = created.id;
       }
 
+      // Insert missing links first (unique school_id + product_id prevents duplicates),
+      // then remove links that were unchecked. The product itself is never copied.
+      if (selectedSchoolIds.length) {
+        const { error: linkError } = await supabase
+          .from('school_products' as any)
+          .upsert(selectedSchoolIds.map((school_id) => ({ school_id, product_id: savedProductId })), {
+            onConflict: 'school_id,product_id',
+            ignoreDuplicates: true,
+          });
+        if (linkError) throw linkError;
+      }
+      const { data: existingLinks, error: existingLinksError } = await supabase
+        .from('school_products' as any)
+        .select('school_id')
+        .eq('product_id', savedProductId);
+      if (existingLinksError) throw existingLinksError;
+      const removedSchoolIds = ((existingLinks || []) as Array<{ school_id: string }>)
+        .map((link) => link.school_id)
+        .filter((schoolId) => !selectedSchoolIds.includes(schoolId));
+      for (const schoolId of removedSchoolIds) {
+        const { error: removeError } = await supabase
+          .from('school_products' as any)
+          .delete()
+          .eq('product_id', savedProductId)
+          .eq('school_id', schoolId);
+        if (removeError) throw removeError;
+      }
+
+      toast.success(isEditing ? 'Product and school assignments updated' : 'Product created and assigned to schools');
       navigate('/admin/products');
     } catch (error) {
       console.error('Error saving product:', error);
@@ -355,23 +392,44 @@ export default function ProductForm() {
                 </div>
               </div>
 
-              <div>
-                <Label htmlFor="school">School</Label>
-                <Select
-                  value={formData.school_id}
-                  onValueChange={(value) => setFormData({ ...formData, school_id: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a school" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {schools.map((school) => (
-                      <SelectItem key={school.id} value={school.id}>
-                        {school.name}
-                      </SelectItem>
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor="school-search">Assign to schools</Label>
+                  <Input
+                    id="school-search"
+                    value={schoolSearch}
+                    onChange={(event) => setSchoolSearch(event.target.value)}
+                    placeholder="Search existing schools..."
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Select every school that uses this exact product. All selections share one product, price and stock record.
+                  </p>
+                </div>
+                <div className="max-h-64 overflow-y-auto rounded-md border p-3 space-y-2">
+                  {schools
+                    .filter((school) => school.name.toLowerCase().includes(schoolSearch.trim().toLowerCase()))
+                    .map((school) => (
+                      <label key={school.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary"
+                          checked={selectedSchoolIds.includes(school.id)}
+                          onChange={(event) => setSelectedSchoolIds((current) =>
+                            event.target.checked
+                              ? [...new Set([...current, school.id])]
+                              : current.filter((schoolId) => schoolId !== school.id)
+                          )}
+                        />
+                        <span className="text-sm">{school.name}</span>
+                      </label>
                     ))}
-                  </SelectContent>
-                </Select>
+                  {schools.filter((school) => school.name.toLowerCase().includes(schoolSearch.trim().toLowerCase())).length === 0 && (
+                    <p className="text-sm text-muted-foreground py-2">No matching schools found.</p>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {selectedSchoolIds.length} school{selectedSchoolIds.length === 1 ? '' : 's'} selected
+                </p>
               </div>
 
               <div>
