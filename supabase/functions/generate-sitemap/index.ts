@@ -69,12 +69,23 @@ Deno.serve(async (req) => {
       { loc: `${SITE_URL}/contact`, priority: "0.6", changefreq: "monthly" },
     ];
 
-    const schoolUrls = (schools || []).map((s: { name: string; updated_at?: string | null }) => ({
-      loc: `${SITE_URL}/uniform-shop/school/${slugify(s.name)}`,
-      priority: "0.8",
-      changefreq: "weekly",
-      lastmod: s.updated_at ? s.updated_at.split("T")[0] : undefined,
-    }));
+    const seenSchoolSlugs = new Set<string>();
+    const schoolUrls = (schools || [])
+      .filter((s: { name: string }) => {
+        const name = String(s.name || "").trim();
+        return Boolean(name) && !/^(?:#+|\*+|\d+\.)\s*/.test(name);
+      })
+      .flatMap((s: { name: string; updated_at?: string | null }) => {
+        const schoolSlug = slugify(s.name);
+        if (!schoolSlug || seenSchoolSlugs.has(schoolSlug)) return [];
+        seenSchoolSlugs.add(schoolSlug);
+        return [{
+          loc: `${SITE_URL}/uniform-shop/school/${schoolSlug}`,
+          priority: "0.8",
+          changefreq: "weekly",
+          lastmod: s.updated_at ? s.updated_at.split("T")[0] : undefined,
+        }];
+      });
 
     const productUrls = products.map((p) => ({
       loc: `${SITE_URL}/shop/product/${encodeURIComponent(p.id)}`,

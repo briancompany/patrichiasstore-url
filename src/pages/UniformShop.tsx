@@ -138,17 +138,25 @@ export default function UniformShop() {
   // Fetch products when school is selected from DB
   const fetchProductsForSchool = async (schoolId: string) => {
     setIsLoading(true);
-    const { data, error } = await supabase
-      .from('products')
-      .select('*, schools(id, name, logo_url)')
-      .eq('school_id', schoolId)
-      .order('type');
+    const [{ data: links, error: linksError }, { data: legacyProducts, error: legacyError }] = await Promise.all([
+      supabase.from('school_products' as any).select('product:products(*)').eq('school_id', schoolId),
+      // Keep products created before the many-to-many migration visible.
+      supabase.from('products').select('*').eq('school_id', schoolId).order('type'),
+    ]);
 
-    if (error) {
+    if (linksError || legacyError) {
       toast.error('Error fetching products');
+      setProducts([]);
     } else {
-      const mapped = (data || []).map((p) => ({
+      const linkedProducts = ((links || []) as unknown as Array<{ product: Product | null }>)
+        .map((link) => link.product)
+        .filter((product): product is Product => Boolean(product));
+      const allSchoolProducts = [...linkedProducts, ...(legacyProducts || [])];
+      // One canonical product UUID means one card and one shared stock balance.
+      const uniqueProducts = [...new Map(allSchoolProducts.map((product) => [product.id, product])).values()];
+      const mapped = uniqueProducts.map((p) => ({
         ...p,
+        schools: selectedSchool ? { id: schoolId, name: selectedSchool.name, logo_url: selectedSchool.logo_url } : null,
         sizes: pricingChart[p.type]?.length
           ? pricingChart[p.type].map((entry) => ({ ...entry, stock: ((p.sizes as unknown as ProductSize[]) || []).find((size) => size.size === entry.size)?.stock }))
           : ((p.sizes as unknown as ProductSize[]) || []),

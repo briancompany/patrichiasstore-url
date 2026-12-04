@@ -49,6 +49,8 @@ interface Product {
   stock_quantity: number;
   school_id: string | null;
   schools?: { name: string } | null;
+  school_ids?: string[];
+  school_names?: string[];
 }
 
 interface School {
@@ -74,20 +76,33 @@ export default function AdminProducts() {
   }, []);
 
   const fetchProducts = async () => {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*, schools(name)')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: schoolLinks, error: linksError }] = await Promise.all([
+      supabase.from('products').select('*, schools(name)').order('created_at', { ascending: false }),
+      supabase.from('school_products' as any).select('product_id, school_id, school:schools(name)'),
+    ]);
 
-    if (error) {
+    if (error || linksError) {
       toast.error('Error fetching products');
-      console.error(error);
+      console.error(error || linksError);
     } else {
-      const mapped = (data || []).map((p) => ({
-        ...p,
-        stock_quantity: Number(p.stock_quantity ?? 0),
-        sizes: (p.sizes as unknown as ProductSize[]) || [],
-      }));
+      const assignments = new Map<string, { ids: string[]; names: string[] }>();
+      ((schoolLinks || []) as unknown as Array<{ product_id: string; school_id: string; school: { name: string } | null }>).forEach((link) => {
+        const current = assignments.get(link.product_id) || { ids: [], names: [] };
+        if (!current.ids.includes(link.school_id)) current.ids.push(link.school_id);
+        if (link.school?.name && !current.names.includes(link.school.name)) current.names.push(link.school.name);
+        assignments.set(link.product_id, current);
+      });
+      const mapped = (data || []).map((p) => {
+        const linked = assignments.get(p.id);
+        const legacySchoolName = (p.schools as { name: string } | null)?.name;
+        return {
+          ...p,
+          stock_quantity: Number(p.stock_quantity ?? 0),
+          sizes: (p.sizes as unknown as ProductSize[]) || [],
+          school_ids: linked?.ids.length ? linked.ids : (p.school_id ? [p.school_id] : []),
+          school_names: linked?.names.length ? linked.names : (legacySchoolName ? [legacySchoolName] : []),
+        };
+      });
       setProducts(mapped);
     }
     setIsLoading(false);
@@ -114,8 +129,8 @@ export default function AdminProducts() {
   const filteredProducts = products.filter((product) => {
     const matchesSearch =
       product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.schools?.name?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesSchool = filterSchool === 'all' || product.school_id === filterSchool;
+      (product.school_names || []).some((name) => name.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesSchool = filterSchool === 'all' || (product.school_ids || []).includes(filterSchool);
     const matchesType = filterType === 'all' || product.type === filterType;
     const matchesStock =
       filterStock === 'all' ||
@@ -253,7 +268,7 @@ export default function AdminProducts() {
                     <div>
                       <h3 className="font-semibold">{product.name}</h3>
                       <p className="text-sm text-muted-foreground">
-                        {product.schools?.name || 'No school'}
+                        {product.school_names?.length ? product.school_names.join(', ') : 'No school assigned'}
                       </p>
                     </div>
                     <Badge variant="secondary">{productTypes.find((type) => type.slug === product.type)?.name || product.type.replace(/_/g, ' ')}</Badge>

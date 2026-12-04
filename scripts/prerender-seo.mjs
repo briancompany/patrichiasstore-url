@@ -80,15 +80,28 @@ function card(p, schoolName) {
 }
 
 const template = await readFile(path.join(DIST, "index.html"), "utf8");
-const [schools, products] = await Promise.all([
+const [allSchools, products, schoolProducts] = await Promise.all([
   rows("schools", "id,name,logo_url,updated_at", "name.asc"),
   rows("products", "id,school_id,name,type,description,image_url,sizes,in_stock,updated_at", "id.asc"),
+  rows("school_products", "school_id,product_id", "school_id.asc"),
 ]);
+const schools = allSchools.filter((s) => {
+  const name = String(s.name || "").trim();
+  return Boolean(name) && !/^(?:#+|\*+|\d+\.)\s*/.test(name);
+});
 const schoolById = new Map(schools.map((s) => [s.id, s]));
+const productById = new Map(products.map((p) => [p.id, p]));
 const bySchool = new Map();
-for (const p of products) {
-  if (p.school_id) bySchool.set(p.school_id, (bySchool.get(p.school_id) || []).concat(p));
-}
+const addSchoolProduct = (schoolId, product) => {
+  if (!schoolById.has(schoolId) || !product) return;
+  const current = bySchool.get(schoolId) || [];
+  if (!current.some((item) => item.id === product.id)) current.push(product);
+  bySchool.set(schoolId, current);
+};
+// Preferred many-to-many associations.
+for (const link of schoolProducts) addSchoolProduct(link.school_id, productById.get(link.product_id));
+// Keep legacy links visible until all existing application paths are migrated.
+for (const p of products) if (p.school_id) addSchoolProduct(p.school_id, p);
 const urls = new Map();
 const validPrices = (p) => sizes(p.sizes).filter((x) => x && String(x.size || "").trim() && Number.isFinite(Number(x.price)) && Number(x.price) > 0);
 const richProduct = (p) => Boolean(String(p.name || "").trim() && String(p.type || "").trim() &&

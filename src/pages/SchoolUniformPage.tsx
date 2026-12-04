@@ -59,7 +59,14 @@ export default function SchoolUniformPage() {
         return;
       }
 
-      const match = schools.find((s) => slugify(s.name) === schoolSlug);
+      // Accept legacy numbered URLs, then replace them with the clean school slug.
+      const unnumberedLegacySlug = (schoolSlug || '').replace(/^\d+-/, '');
+      const validSchools = schools.filter((s) =>
+        !/^(?:#+|\*+|\d+\.)\s*/.test(String(s.name || '').trim())
+      );
+      const match = validSchools.find((s) =>
+        slugify(s.name) === schoolSlug || slugify(s.name) === unnumberedLegacySlug
+      );
 
       if (!match) {
         setNotFound(true);
@@ -69,18 +76,32 @@ export default function SchoolUniformPage() {
 
       setSchool(match);
 
-      const { data: productData } = await supabase
-        .from('products')
-        .select('id, name, type, description, image_url, sizes, in_stock, stock_quantity')
-        .eq('school_id', match.id)
-        .order('type')
-        .range(0, 999);
+      // New many-to-many links plus the legacy school_id during the transition.
+      const [{ data: schoolLinks }, { data: legacyProducts }] = await Promise.all([
+        supabase
+          .from('school_products' as any)
+          .select('product:products(id, name, type, description, image_url, sizes, in_stock, stock_quantity)')
+          .eq('school_id', match.id)
+          .range(0, 999),
+        supabase
+          .from('products')
+          .select('id, name, type, description, image_url, sizes, in_stock, stock_quantity')
+          .eq('school_id', match.id)
+          .range(0, 999),
+      ]);
 
-      const mapped = (productData || []).map((p) => ({
-        ...p,
-        sizes: (p.sizes as unknown as ProductSize[]) || [],
-      }));
+      const linkedProducts = ((schoolLinks || []) as unknown as Array<{ product: Product | null }>)
+        .map((link) => link.product)
+        .filter((product): product is Product => Boolean(product));
+      const uniqueProducts = new Map<string, Product>();
+      [...linkedProducts, ...(legacyProducts || [])].forEach((product) => {
+        uniqueProducts.set(product.id, {
+          ...product,
+          sizes: (product.sizes as unknown as ProductSize[]) || [],
+        });
+      });
 
+      const mapped = [...uniqueProducts.values()].sort((a, b) => a.type.localeCompare(b.type));
       setProducts(mapped);
       setIsLoading(false);
     };
@@ -92,6 +113,14 @@ export default function SchoolUniformPage() {
 
   useEffect(() => {
     if (!school || !schoolSlug) return;
+    const cleanSlug = slugify(school.name);
+    if (schoolSlug !== cleanSlug) {
+      navigate(`/uniform-shop/school/${cleanSlug}`, { replace: true });
+    }
+  }, [school, schoolSlug, navigate]);
+
+  useEffect(() => {
+    if (!school || !schoolSlug || schoolSlug !== slugify(school.name)) return;
     trackVisitorEvent('school_viewed', { school: school.name, meta: { name: school.name } });
   }, [school, schoolSlug]);
 
@@ -100,7 +129,7 @@ export default function SchoolUniformPage() {
 
     const title = `${school.name} Uniform | Patrichia Kavingo Store`;
     const description = `Shop ${school.name} school uniform in Nairobi. Affordable tracksuits, T-shirts, shorts and accessories at Uhuru Market, Jogoo Road. Call +254 726 075 180.`;
-    const canonicalUrl = `${window.location.origin}/uniform-shop/school/${schoolSlug}`;
+    const canonicalUrl = `${window.location.origin}/uniform-shop/school/${slugify(school.name)}`;
 
     document.title = title;
 
@@ -108,6 +137,25 @@ export default function SchoolUniformPage() {
       const el = document.querySelector(selector);
       if (el) el.setAttribute(attr, value);
     };
+
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+
+    for (const hreflang of ['en-KE', 'x-default']) {
+      let alternateLink = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${hreflang}"]`);
+      if (!alternateLink) {
+        alternateLink = document.createElement('link');
+        alternateLink.rel = 'alternate';
+        alternateLink.hreflang = hreflang;
+        document.head.appendChild(alternateLink);
+      }
+      alternateLink.href = canonicalUrl;
+    }
 
     setMeta('meta[name="description"]', 'content', description);
     setMeta('meta[property="og:title"]', 'content', title);
@@ -149,6 +197,15 @@ export default function SchoolUniformPage() {
         ],
       },
     });
+
+    return () => {
+      const currentCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (currentCanonical?.href === canonicalUrl) currentCanonical.remove();
+      for (const hreflang of ['en-KE', 'x-default']) {
+        const alternateLink = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${hreflang}"]`);
+        if (alternateLink?.href === canonicalUrl) alternateLink.href = `${window.location.origin}/`;
+      }
+    };
   }, [school, schoolSlug, products]);
 
   const handleOrderThisSchool = () => {

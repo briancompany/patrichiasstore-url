@@ -103,6 +103,25 @@ export default function ProductPage() {
       if (el) el.setAttribute(attr, value);
     };
 
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+
+    for (const hreflang of ['en-KE', 'x-default']) {
+      let alternateLink = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${hreflang}"]`);
+      if (!alternateLink) {
+        alternateLink = document.createElement('link');
+        alternateLink.rel = 'alternate';
+        alternateLink.hreflang = hreflang;
+        document.head.appendChild(alternateLink);
+      }
+      alternateLink.href = canonicalUrl;
+    }
+
     setMeta('meta[name="description"]', 'content', description);
     setMeta('meta[property="og:title"]', 'content', title);
     setMeta('meta[property="og:description"]', 'content', description);
@@ -154,6 +173,15 @@ export default function ProductPage() {
         ],
       },
     });
+
+    return () => {
+      const currentCanonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (currentCanonical?.href === canonicalUrl) currentCanonical.remove();
+      for (const hreflang of ['en-KE', 'x-default']) {
+        const alternateLink = document.querySelector<HTMLLinkElement>(`link[rel="alternate"][hreflang="${hreflang}"]`);
+        if (alternateLink?.href === canonicalUrl) alternateLink.href = `${window.location.origin}/`;
+      }
+    };
   }, [product, productId]);
 
   const handleOrder = () => {

@@ -272,23 +272,29 @@ export default function AdminSchools() {
   }, []);
 
   const fetchSchools = async () => {
-    const { data, error } = await supabase
-      .from('schools')
-      .select('*')
-      .order('name');
+    const [{ data, error }, { data: schoolLinks }, { data: legacyProducts }] = await Promise.all([
+      supabase.from('schools').select('*').order('name'),
+      supabase.from('school_products' as any).select('school_id, product_id'),
+      supabase.from('products').select('id, school_id').not('school_id', 'is', null),
+    ]);
 
     if (error) {
       toast.error('Error fetching schools');
     } else {
-      const schoolsWithCounts = await Promise.all(
-        (data || []).map(async (school) => {
-          const { count } = await supabase
-            .from('products')
-            .select('*', { count: 'exact', head: true })
-            .eq('school_id', school.id);
-          return { ...school, productCount: count || 0 };
-        })
-      );
+      const productsBySchool = new Map<string, Set<string>>();
+      const addProduct = (schoolId: string, productId: string) => {
+        const ids = productsBySchool.get(schoolId) || new Set<string>();
+        ids.add(productId);
+        productsBySchool.set(schoolId, ids);
+      };
+      ((schoolLinks || []) as unknown as Array<{ school_id: string; product_id: string }>).forEach((link) => addProduct(link.school_id, link.product_id));
+      (legacyProducts || []).forEach((product) => {
+        if (product.school_id) addProduct(product.school_id, product.id);
+      });
+      const schoolsWithCounts = (data || []).map((school) => ({
+        ...school,
+        productCount: productsBySchool.get(school.id)?.size || 0,
+      }));
       setSchools(schoolsWithCounts);
     }
     setIsLoading(false);
