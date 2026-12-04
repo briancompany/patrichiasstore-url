@@ -61,7 +61,10 @@ export default function SchoolUniformPage() {
 
       // Accept legacy numbered URLs, then replace them with the clean school slug.
       const unnumberedLegacySlug = (schoolSlug || '').replace(/^\d+-/, '');
-      const match = schools.find((s) =>
+      const validSchools = schools.filter((s) =>
+        !/^(?:#+|\*+|\d+\.)\s*/.test(String(s.name || '').trim())
+      );
+      const match = validSchools.find((s) =>
         slugify(s.name) === schoolSlug || slugify(s.name) === unnumberedLegacySlug
       );
 
@@ -110,6 +113,14 @@ export default function SchoolUniformPage() {
 
   useEffect(() => {
     if (!school || !schoolSlug) return;
+    const cleanSlug = slugify(school.name);
+    if (schoolSlug !== cleanSlug) {
+      navigate(`/uniform-shop/school/${cleanSlug}`, { replace: true });
+    }
+  }, [school, schoolSlug, navigate]);
+
+  useEffect(() => {
+    if (!school || !schoolSlug || schoolSlug !== slugify(school.name)) return;
     trackVisitorEvent('school_viewed', { school: school.name, meta: { name: school.name } });
   }, [school, schoolSlug]);
 
