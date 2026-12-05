@@ -1,3 +1,4 @@
+// Rebuild SEO output against the latest live school and product assignments on each production deployment.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
