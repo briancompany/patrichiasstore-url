@@ -273,8 +273,8 @@ export default function ProductForm() {
 
       const productData = {
         name: formData.name,
-        // Keep one primary school in the legacy field so older global-catalogue queries
-        // continue excluding school-specific products. All assignments remain in school_products.
+        // Keep one primary school in the legacy field for backward compatibility.
+        // School assignment never removes a product from the general shop catalogue.
         school_id: selectedSchoolIds[0] || null,
         type: formData.type as import('@/integrations/supabase/types').Database['public']['Enums']['uniform_type'],
         description: formData.description || null,
