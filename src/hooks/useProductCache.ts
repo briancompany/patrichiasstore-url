@@ -32,7 +32,7 @@ let _pricingChart: Record<string, PricingSize[]> | null = null;
 let _fetchPromises: Record<string, Promise<void>> = {};
 
 const IDB_KEYS = {
-  products: 'ps_general_products',
+  products: 'ps_catalogue_products_v2',
   schools: 'ps_schools',
   pricing: 'ps_pricing_chart',
 };
@@ -116,7 +116,6 @@ export function useGeneralProducts() {
       const { data } = await supabase
         .from('products')
         .select('id, name, description, image_url, type, sizes, in_stock, stock_quantity, school_id')
-        .is('school_id', null)
         .order('name');
       if (!data) return null;
       return data.map((p) => ({
@@ -184,7 +183,6 @@ export function prefetchStoreData() {
       const { data } = await supabase
         .from('products')
         .select('id, name, description, image_url, type, sizes, in_stock, stock_quantity, school_id')
-        .is('school_id', null)
         .order('name');
       if (!data) return;
       const mapped = data.map((p) => ({
