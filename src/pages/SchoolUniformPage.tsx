@@ -67,9 +67,22 @@ export default function SchoolUniformPage() {
       const validSchools = schools.filter((s) =>
         !/^(?:#+|\*+|\d+\.)\s*/.test(String(s.name || '').trim())
       );
-      const match = validSchools.find((s) =>
-        slugify(s.name) === schoolSlug || slugify(s.name) === unnumberedLegacySlug
-      );
+      // Preserve previously indexed school URLs when a school's display name changes.
+      // These aliases resolve old Google URLs to the current school record; the canonical
+      // redirect below then moves visitors to the current clean URL.
+      const legacySchoolSlugAliases: Record<string, string[]> = {
+        hillcrest: ['hillcrest-international', 'hillcrest-international-school'],
+        'hillcrest-international': ['hillcrest'],
+      };
+      const requestedSlugs = new Set([
+        schoolSlug || '',
+        unnumberedLegacySlug,
+      ]);
+      const match = validSchools.find((s) => {
+        const currentSlug = slugify(s.name);
+        if (requestedSlugs.has(currentSlug)) return true;
+        return (legacySchoolSlugAliases[currentSlug] || []).some((alias) => requestedSlugs.has(alias));
+      });
 
       if (!match) {
         setNotFound(true);
