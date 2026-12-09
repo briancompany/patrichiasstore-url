@@ -238,3 +238,5 @@ console.log("SEO prerender complete: " + schools.length + " schools (" + indexab
 if (eligiblePercent < 50) console.warn("SEO quality gate: fewer than 50% of candidate school/product pages currently qualify. Improve real product data before indexing more pages.");
 
 // Build refresh marker: regenerate school and product SEO pages from the latest database assignments.
+
+// Sitemap refresh deployment marker: keep generated URLs aligned with the live school and product data.
