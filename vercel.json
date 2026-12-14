@@ -1,4 +1,31 @@
 {
+  "redirects": [
+    {
+      "source": "/uniform-shop/school/-hillcrest-international-school",
+      "destination": "/uniform-shop/school/hillcrest-international-school",
+      "permanent": true
+    },
+    {
+      "source": "/uniform-shop/school/km-primary-schoo",
+      "destination": "/uniform-shop/school/km-primary-school",
+      "permanent": true
+    },
+    {
+      "source": "/uniform-shop/school/-baringo-high-school",
+      "destination": "/uniform-shop/school/baringo-high-school",
+      "permanent": true
+    },
+    {
+      "source": "/uniform-shop/school/-st-peters-mumias-boys",
+      "destination": "/uniform-shop/school/st-peters-mumias-boys-high-school",
+      "permanent": true
+    },
+    {
+      "source": "/uniform-shop/school/-ruai-girls-secondary-school",
+      "destination": "/uniform-shop/school/ruai-girls-secondary-school",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!.*\\.).*)",
