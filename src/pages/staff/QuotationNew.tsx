@@ -37,7 +37,7 @@ const emptyRfq: RfqDetails = {
   branding_charge: '0', other_charges: '0', other_charges_note: '', vat_rate: '16',
   tax_details: '', disclaimer: 'This quotation is for evaluation purposes only and does not constitute a purchase order.',
 };
-const amount = (v: string) => Math.max(0, Number(v) || 0);
+const amount = (v: string) => Math.max(0, Math.round(Number(v) || 0));
 
 export default function QuotationNew() {
   const navigate = useNavigate();
@@ -198,7 +198,7 @@ export default function QuotationNew() {
               <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Size</Label><Input value={it.size} onChange={(e) => updateLine(i, { size: e.target.value })} placeholder="e.g. 20" /></div>
               <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Colour</Label><Input value={it.color} onChange={(e) => updateLine(i, { color: e.target.value })} /></div>
               <div className="min-w-0 col-span-6 sm:col-span-1"><Label className="text-xs">Qty</Label><Input type="number" min={1} value={it.quantity} onChange={(e) => updateLine(i, { quantity: Math.max(1, parseInt(e.target.value) || 1) })} /></div>
-              <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Unit price (Ksh)</Label><Input type="number" min={0} value={it.unit_price} onChange={(e) => updateLine(i, { unit_price: Math.max(0, Number(e.target.value) || 0) })} /></div>
+              <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Unit price (Ksh)</Label><Input type="number" min={0} value={it.unit_price} onChange={(e) => updateLine(i, { unit_price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></div>
               <div className="col-span-4 sm:col-span-1 flex justify-end"><Button variant="ghost" size="icon" onClick={() => removeLine(i)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
               <div className="col-span-12 text-right text-xs text-muted-foreground">Line total: Ksh {(it.unit_price * it.quantity).toLocaleString()}</div>
             </div>)}
@@ -249,7 +249,7 @@ export default function QuotationNew() {
           <div className="grid sm:grid-cols-2 gap-3">
             <div><Label>Notes for customer</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Delivery info, terms…" /></div>
             <div>
-              <Label>Discount (Ksh)</Label><Input type="number" min={0} value={discount} onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))} />
+              <Label>Discount (Ksh)</Label><Input type="number" min={0} value={discount} onChange={(e) => setDiscount(Math.max(0, Math.round(Number(e.target.value) || 0)))} />
               {mode === 'rfq' && <div className="mt-3 space-y-1 text-sm text-muted-foreground">
                 <div className="flex justify-between"><span>Additional charges</span><span>Ksh {charges.toLocaleString()}</span></div>
                 <div className="flex justify-between"><span>VAT ({amount(rfq.vat_rate)}%)</span><span>Ksh {vat.toLocaleString()}</span></div>
