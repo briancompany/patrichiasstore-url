@@ -2,6 +2,30 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import storeLogo from '@/assets/logo-with-patrichia-256.png';
 
+export interface QuotationRFQDetails {
+  reference?: string;
+  website?: string;
+  specification?: string;
+  fabric?: string;
+  gsm?: string;
+  branding?: string;
+  production_lead_time?: string;
+  delivery_period?: string;
+  moq?: string;
+  sample_availability?: string;
+  sample_cost?: string | number;
+  payment_terms?: string;
+  delivery_charge?: string | number;
+  setup_charge?: string | number;
+  branding_charge?: string | number;
+  other_charges?: string | number;
+  other_charges_note?: string;
+  vat_rate?: string | number;
+  vat_amount?: string | number;
+  tax_details?: string;
+  disclaimer?: string;
+}
+
 export interface QuotationPDFData {
   share_token?: string;
   quote_number: string;
@@ -12,7 +36,7 @@ export interface QuotationPDFData {
   created_at: string;
   valid_until?: string | null;
   notes?: string | null;
-  rfq_details?: Record<string, any> | null;
+  rfq_details?: QuotationRFQDetails | null;
   subtotal: number;
   discount: number;
   total: number;
