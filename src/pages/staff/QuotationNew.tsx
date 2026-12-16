@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useStaffAuth } from '@/hooks/useStaffAuth';
 import { useGeneralProducts, usePricingChart } from '@/hooks/useProductCache';
@@ -43,6 +43,8 @@ const amount = (v: string) => Math.max(0, Math.round(Number(v) || 0));
 
 export default function QuotationNew() {
   const navigate = useNavigate();
+  const { quotationId } = useParams<{ quotationId: string }>();
+  const isEditing = Boolean(quotationId);
   const { staff, isLoading, isStaff } = useStaffAuth();
   const { products } = useGeneralProducts();
   const pricing = usePricingChart();
@@ -63,6 +65,33 @@ export default function QuotationNew() {
     if (!isLoading && !isStaff) navigate('/staff/login', { replace: true });
   }, [isLoading, isStaff, navigate]);
 
+  useEffect(() => {
+    if (!isStaff || !quotationId) return;
+    let active = true;
+    (async () => {
+      try {
+        const [{ data: quote, error: qe }, { data: savedItems, error: ie }] = await Promise.all([
+          supabase.from('quotations').select('*').eq('id', quotationId).single(),
+          supabase.from('quotation_items').select('product_id,product_name,size,color,unit_price,quantity').eq('quotation_id', quotationId).order('created_at', { ascending: true }),
+        ]);
+        if (qe) throw qe; if (ie) throw ie; if (!active) return;
+        setCustomerName(quote.customer_name || ''); setCustomerPhone(quote.customer_phone || '');
+        setCustomerEmail(quote.customer_email || ''); setNotes(quote.notes || '');
+        setDiscount(Number(quote.discount) || 0); setValidUntil(quote.valid_until || '');
+        const details = quote.rfq_details as (RfqDetails & { branding_charge_per_item?: number | string }) | null;
+        setMode(details ? 'rfq' : 'standard');
+        if (details) {
+          const count = Math.max(1, (savedItems || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0));
+          setRfq({ ...emptyRfq, ...details, branding_charge: String(details.branding_charge_per_item ?? Number(details.branding_charge || 0) / count) });
+          const grouped = new Map<string, ColourGroup>();
+          (savedItems || []).forEach((item) => { const key = `${item.product_name}|||${item.color || ''}`; const g = grouped.get(key) || { product_name: item.product_name, color: item.color || '', rows: [] }; g.rows.push({ size: item.size || '', quantity: Number(item.quantity) || 1, unit_price: Number(item.unit_price) || 0 }); grouped.set(key, g); });
+          setColourGroups(Array.from(grouped.values()));
+        } else setItems((savedItems || []).map((item) => ({ product_id: item.product_id, product_name: item.product_name, size: item.size || '', color: item.color || '', unit_price: Number(item.unit_price) || 0, quantity: Number(item.quantity) || 1 })));
+      } catch (error) { console.error(error); toast.error('Could not load quotation for editing'); navigate('/staff/quotations'); }
+    })();
+    return () => { active = false; };
+  }, [isStaff, quotationId, navigate]);
+
   const pricingOptions = useMemo(() => Object.entries(pricing).map(([name, sizes]) => ({ name, sizes })), [pricing]);
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -78,8 +107,10 @@ export default function QuotationNew() {
   })));
   const quotationItems = mode === 'rfq' ? groupedRfqItems : items;
   const subtotal = quotationItems.reduce((s, it) => s + it.unit_price * it.quantity, 0);
+  const totalPieces = quotationItems.reduce((sum, item) => sum + item.quantity, 0);
+  const brandingChargeTotal = mode === 'rfq' ? amount(rfq.branding_charge) * totalPieces : 0;
   const charges = mode === 'rfq'
-    ? amount(rfq.delivery_charge) + amount(rfq.setup_charge) + amount(rfq.branding_charge) + amount(rfq.other_charges)
+    ? amount(rfq.delivery_charge) + amount(rfq.setup_charge) + brandingChargeTotal + amount(rfq.other_charges)
     : 0;
   const taxable = Math.max(0, subtotal - discount) + charges;
   const vat = mode === 'rfq' ? Math.round(taxable * amount(rfq.vat_rate) / 100) : 0;
@@ -136,18 +167,20 @@ export default function QuotationNew() {
 
       const rfqDetails = mode === 'rfq' ? {
         ...rfq,
+        branding_charge: String(brandingChargeTotal),
+        branding_charge_per_item: amount(rfq.branding_charge),
         charges_total: charges,
         vat_amount: vat,
         vat_rate: amount(rfq.vat_rate),
         customer_website: rfq.website,
       } : null;
 
-      const { data: quote, error: qErr } = await supabase.from('quotations').insert({
-        customer_id: customerId, customer_name: customerName.trim(), customer_phone: phone,
+      const payload = { customer_id: customerId, customer_name: customerName.trim(), customer_phone: phone,
         customer_email: customerEmail.trim() || null, staff_user_id: staff!.user_id, staff_name: staff!.full_name,
-        status: 'draft', subtotal, discount, total, valid_until: validUntil || null,
-        notes: notes.trim() || null, rfq_details: rfqDetails,
-      } as any).select('*').single();
+        status: 'draft', subtotal, discount, total, valid_until: validUntil || null, notes: notes.trim() || null, rfq_details: rfqDetails };
+      const { data: quote, error: qErr } = isEditing
+        ? await supabase.from('quotations').update(payload as any).eq('id', quotationId!).select('*').single()
+        : await supabase.from('quotations').insert(payload as any).select('*').single();
       if (qErr || !quote) throw qErr || new Error('Failed to save quotation');
 
       const rows = quotationItems.map((it) => ({
@@ -155,13 +188,10 @@ export default function QuotationNew() {
         size: it.size || null, color: it.color || null, unit_price: it.unit_price,
         quantity: it.quantity, line_total: it.unit_price * it.quantity,
       }));
+      if (isEditing) { const { error: de } = await supabase.from('quotation_items').delete().eq('quotation_id', quote.id); if (de) throw de; }
       const { error: iErr } = await supabase.from('quotation_items').insert(rows);
-      if (iErr) {
-        await supabase.from('quotations').delete().eq('id', quote.id);
-        throw iErr;
-      }
-
-      toast.success(`Quotation ${quote.quote_number} saved`);
+      if (iErr) { if (!isEditing) await supabase.from('quotations').delete().eq('id', quote.id); throw iErr; }
+      toast.success(isEditing ? `Quotation ${quote.quote_number} updated` : `Quotation ${quote.quote_number} saved`);
       const pdfData: QuotationPDFData = {
         share_token: quote.share_token, quote_number: quote.quote_number,
         customer_name: quote.customer_name, customer_phone: quote.customer_phone,
@@ -186,7 +216,7 @@ export default function QuotationNew() {
   if (isLoading || !isStaff) return <div className="min-h-screen flex items-center justify-center bg-muted"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" /></div>;
 
   return (
-    <StaffLayout title="New Quotation">
+    <StaffLayout title={isEditing ? "Edit Quotation" : "New Quotation"}>
       <div className="w-full min-w-0 pb-52 sm:pb-32 space-y-6">
         <Card><CardContent className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -301,7 +331,7 @@ export default function QuotationNew() {
           <Card><CardContent className="p-4 space-y-3">
             <h2 className="font-semibold">Additional charges and tax</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div><Label>Branding charge (Ksh)</Label><Input type="number" min={0} value={rfq.branding_charge} onChange={(e) => setRfqField('branding_charge', e.target.value)} /></div>
+              <div><Label>Branding charge per piece (Ksh)</Label><Input type="number" min={0} value={rfq.branding_charge} onChange={(e) => setRfqField('branding_charge', e.target.value)} /><p className="text-xs text-muted-foreground">Branding total: Ksh {(amount(rfq.branding_charge) * totalPieces).toLocaleString()} ({totalPieces.toLocaleString()} pieces × Ksh {amount(rfq.branding_charge).toLocaleString()}).</p></div>
               <div><Label>Setup charge (Ksh)</Label><Input type="number" min={0} value={rfq.setup_charge} onChange={(e) => setRfqField('setup_charge', e.target.value)} /></div>
               <div><Label>Delivery charge (Ksh)</Label><Input type="number" min={0} value={rfq.delivery_charge} onChange={(e) => setRfqField('delivery_charge', e.target.value)} /></div>
               <div><Label>Other charges (Ksh)</Label><Input type="number" min={0} value={rfq.other_charges} onChange={(e) => setRfqField('other_charges', e.target.value)} /></div>
@@ -332,7 +362,7 @@ export default function QuotationNew() {
         </CardContent></Card>
       </div>
       <div className="fixed bottom-0 inset-x-0 bg-card border-t p-3 z-30"><div className="w-full min-w-0 max-w-6xl mx-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:justify-end">
-        <Button variant="outline" disabled={saving} onClick={() => handleSave()}><Save className="h-4 w-4 mr-1" /> Save</Button>
+        <Button variant="outline" disabled={saving} onClick={() => handleSave()}><Save className="h-4 w-4 mr-1" /> {isEditing ? "Save Changes" : "Save"}</Button>
         <Button variant="outline" disabled={saving} onClick={() => handleSave('print')}>Save & Print</Button>
         <Button variant="outline" disabled={saving} onClick={() => handleSave('download')}>Save & Download</Button>
         <Button disabled={saving} onClick={() => handleSave('whatsapp')}>Save & Send WhatsApp</Button>
