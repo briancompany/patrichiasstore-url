@@ -1152,6 +1152,7 @@ export type Database = {
           notes: string | null
           pdf_path: string | null
           quote_number: string
+          rfq_details: Json | null
           share_token: string
           staff_name: string | null
           staff_user_id: string
@@ -1173,6 +1174,7 @@ export type Database = {
           notes?: string | null
           pdf_path?: string | null
           quote_number?: string
+          rfq_details?: Json | null
           share_token?: string
           staff_name?: string | null
           staff_user_id: string
@@ -1193,6 +1195,7 @@ export type Database = {
           notes?: string | null
           pdf_path?: string | null
           quote_number?: string
+          rfq_details?: Json | null
           share_token?: string
           staff_name?: string | null
           staff_user_id?: string

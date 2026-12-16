@@ -109,6 +109,48 @@ export default function QuotationView() {
                 ))}
               </div>
 
+              {quotation.rfq_details && (
+                <div className="mt-6 rounded-lg border border-border p-4">
+                  <h3 className="font-semibold text-primary">Price breakdown</h3>
+                  <div className="mt-3 space-y-2 text-sm">
+                    <div className="flex justify-between"><span>Subtotal</span><span>Ksh {quotation.subtotal.toLocaleString()}</span></div>
+                    {quotation.discount > 0 && <div className="flex justify-between"><span>Discount</span><span>- Ksh {quotation.discount.toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.branding_charge) > 0 && <div className="flex justify-between"><span>Branding</span><span>Ksh {Number(quotation.rfq_details.branding_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.setup_charge) > 0 && <div className="flex justify-between"><span>Setup</span><span>Ksh {Number(quotation.rfq_details.setup_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.delivery_charge) > 0 && <div className="flex justify-between"><span>Delivery</span><span>Ksh {Number(quotation.rfq_details.delivery_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.other_charges) > 0 && <div className="flex justify-between"><span>{quotation.rfq_details.other_charges_note || 'Other charges'}</span><span>Ksh {Number(quotation.rfq_details.other_charges).toLocaleString()}</span></div>}
+                    <div className="flex justify-between"><span>VAT ({Number(quotation.rfq_details.vat_rate) || 0}%)</span><span>Ksh {Number(quotation.rfq_details.vat_amount || 0).toLocaleString()}</span></div>
+                    <div className="flex justify-between border-t pt-2 font-bold text-primary"><span>Total</span><span>Ksh {quotation.total.toLocaleString()}</span></div>
+                  </div>
+                </div>
+              )}
+
+              {quotation.rfq_details && (
+                <div className="mt-6 rounded-lg border border-border p-4">
+                  <h3 className="font-semibold text-primary">RFQ specifications & commercial terms</h3>
+                  <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                    {([
+                      ['RFQ / Item reference', quotation.rfq_details.reference],
+                      ['Customer website', quotation.rfq_details.website],
+                      ['Product specification', quotation.rfq_details.specification],
+                      ['Fabric composition', quotation.rfq_details.fabric],
+                      ['Fabric GSM', quotation.rfq_details.gsm],
+                      ['Branding / customization', quotation.rfq_details.branding],
+                      ['Production lead time', quotation.rfq_details.production_lead_time],
+                      ['Delivery period', quotation.rfq_details.delivery_period],
+                      ['Minimum order quantity', quotation.rfq_details.moq],
+                      ['Sample availability', quotation.rfq_details.sample_availability],
+                      ['Sample cost', quotation.rfq_details.sample_cost ? `Ksh ${Number(quotation.rfq_details.sample_cost).toLocaleString()}` : ''],
+                      ['Payment terms', quotation.rfq_details.payment_terms],
+                      ['Tax details', quotation.rfq_details.tax_details],
+                    ] as [string, unknown][]).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '').map(([label, value]) => (
+                      <div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium whitespace-pre-wrap">{String(value)}</p></div>
+                    ))}
+                  </div>
+                  {quotation.rfq_details.disclaimer && <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">{quotation.rfq_details.disclaimer}</p>}
+                </div>
+              )}
+
               <Button size="lg" className="mt-8 w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={handleDownload} disabled={downloading}>
                 {downloading ? <Loader2 className="animate-spin" /> : <Download />}
                 {downloading ? 'Preparing PDF…' : 'Download quotation PDF'}
