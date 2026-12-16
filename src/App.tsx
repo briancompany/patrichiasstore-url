@@ -133,6 +133,7 @@ const App = () => (
             <Route path="/staff" element={<LazyPage><StaffDashboard /></LazyPage>} />
             <Route path="/staff/quotations" element={<LazyPage><QuotationHistory /></LazyPage>} />
             <Route path="/staff/quotations/new" element={<LazyPage><QuotationNew /></LazyPage>} />
+            <Route path="/staff/quotations/:quotationId/edit" element={<LazyPage><QuotationNew /></LazyPage>} />
             <Route path="/staff/customers" element={<LazyPage><StaffCustomers /></LazyPage>} />
             <Route path="/staff/price-book" element={<LazyPage><StaffPriceBook /></LazyPage>} />
             <Route path="/staff/reports" element={<LazyPage><StaffReports /></LazyPage>} />
