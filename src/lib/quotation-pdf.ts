@@ -208,9 +208,29 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
     });
   }
 
-  // Totals
+  // Totals. Keep the complete pricing block together instead of drawing it below the page.
   // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
   let ty = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
+  const pageH = doc.internal.pageSize.getHeight();
+  const addContinuationPage = () => {
+    doc.addPage();
+    doc.setFillColor(...NAVY);
+    doc.rect(0, 0, pageW, 48, 'F');
+    doc.setFillColor(...GOLD);
+    doc.rect(0, 48, pageW, 2, 'F');
+    doc.setFont('times', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(...GOLD);
+    doc.text(STORE_NAME, margin, 29);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(230, 220, 190);
+    doc.text(`Quotation ${q.quote_number} · Continued`, pageW - margin, 29, { align: 'right' });
+  };
+  if (ty + 190 > pageH - 55) {
+    addContinuationPage();
+    ty = 78;
+  }
   const totalsX = pageW - margin - 220;
   doc.setFontSize(10);
   doc.setTextColor(...INK);
@@ -244,6 +264,12 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
     ty += 16;
   }
 
+  // If the pricing lines consumed the remaining space, move the grand total intact.
+  if (ty + 40 > pageH - 55) {
+    addContinuationPage();
+    ty = 78;
+  }
+
   // Grand total row on navy
   doc.setFillColor(...NAVY);
   doc.rect(totalsX - 12, ty - 12, pageW - margin - (totalsX - 12), 30, 'F');
@@ -253,41 +279,44 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
   doc.text('TOTAL', totalsX, ty + 6);
   doc.text(`Ksh ${q.total.toLocaleString()}`, pageW - margin, ty + 6, { align: 'right' });
 
-  // Notes
+  // Notes use AutoTable so long text automatically continues onto additional pages.
   if (q.notes) {
-    const ny = ty + 50;
-    doc.setFillColor(250, 246, 232);
-    doc.rect(margin, ny, pageW - margin * 2, 46, 'F');
-    doc.setDrawColor(...GOLD);
-    doc.setLineWidth(1);
-    doc.line(margin, ny, margin, ny + 46);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(...NAVY);
-    doc.text('Notes', margin + 10, ny + 14);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...INK);
-    const wrapped = doc.splitTextToSize(q.notes, pageW - margin * 2 - 20);
-    doc.text(wrapped, margin + 10, ny + 28);
+    // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
+    const notesStart = ty + 50;
+    autoTable(doc, {
+      startY: notesStart,
+      head: [['NOTES']],
+      body: [[q.notes]],
+      theme: 'grid',
+      headStyles: { fillColor: NAVY, textColor: GOLD, fontStyle: 'bold', fontSize: 9 },
+      bodyStyles: { fillColor: [250, 246, 232], textColor: INK, fontSize: 9, cellPadding: 8, overflow: 'linebreak' },
+      margin: { left: margin, right: margin, bottom: 58 },
+    });
   }
 
-  // Footer
-  const footerY = doc.internal.pageSize.getHeight() - 40;
-  doc.setDrawColor(...GOLD);
-  doc.setLineWidth(0.6);
-  doc.line(margin, footerY - 12, pageW - margin, footerY - 12);
-  doc.setFontSize(9);
-  doc.setTextColor(...MUTED);
-  doc.text(`${STORE_NAME}  ·  ${STORE_LOCATION}  ·  ${STORE_PHONE}`, pageW / 2, footerY, { align: 'center' });
-  doc.setFontSize(8);
-  doc.text(
-    q.valid_until
-      ? `This quotation is valid until ${new Date(q.valid_until).toLocaleDateString()}.`
-      : 'This quotation is valid for 7 days from date of issue.',
-    pageW / 2,
-    footerY + 12,
-    { align: 'center' },
-  );
+  // Consistent footer on every page, including pages added automatically by AutoTable.
+  const pageCount = doc.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    const footerY = pageH - 40;
+    doc.setDrawColor(...GOLD);
+    doc.setLineWidth(0.6);
+    doc.line(margin, footerY - 12, pageW - margin, footerY - 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(`${STORE_NAME}  ·  ${STORE_LOCATION}  ·  ${STORE_PHONE}`, pageW / 2, footerY, { align: 'center' });
+    doc.text(
+      q.valid_until
+        ? `This quotation is valid until ${new Date(q.valid_until).toLocaleDateString()}.`
+        : 'This quotation is valid for 7 days from date of issue.',
+      pageW / 2,
+      footerY + 12,
+      { align: 'center' },
+    );
+    doc.setFontSize(8);
+    doc.text(`Page ${page} of ${pageCount}`, pageW - margin, footerY + 24, { align: 'right' });
+  }
 
   return doc.output('blob');
 }
