@@ -57,6 +57,7 @@ export default function QuotationNew() {
   const [validUntil, setValidUntil] = useState('');
   const [items, setItems] = useState<Line[]>([]);
   const [saving, setSaving] = useState(false);
+  const [editLoading, setEditLoading] = useState(Boolean(quotationId));
   const [search, setSearch] = useState('');
   const [rfq, setRfq] = useState<RfqDetails>(emptyRfq);
   const [colourGroups, setColourGroups] = useState<ColourGroup[]>([]);
@@ -88,6 +89,7 @@ export default function QuotationNew() {
           setColourGroups(Array.from(grouped.values()));
         } else setItems((savedItems || []).map((item) => ({ product_id: item.product_id, product_name: item.product_name, size: item.size || '', color: item.color || '', unit_price: Number(item.unit_price) || 0, quantity: Number(item.quantity) || 1 })));
       } catch (error) { console.error(error); toast.error('Could not load quotation for editing'); navigate('/staff/quotations'); }
+      finally { if (active) setEditLoading(false); }
     })();
     return () => { active = false; };
   }, [isStaff, quotationId, navigate]);
@@ -213,7 +215,7 @@ export default function QuotationNew() {
     }
   };
 
-  if (isLoading || !isStaff) return <div className="min-h-screen flex items-center justify-center bg-muted"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" /></div>;
+  if (isLoading || !isStaff || editLoading) return <div className="min-h-screen flex items-center justify-center bg-muted"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" /></div>;
 
   return (
     <StaffLayout title={isEditing ? "Edit Quotation" : "New Quotation"}>
