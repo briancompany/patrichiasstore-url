@@ -139,7 +139,7 @@ export default function QuotationNew() {
         throw iErr;
       }
 
-      toast.success(\`Quotation \${quote.quote_number} saved\`);
+      toast.success(`Quotation ${quote.quote_number} saved`);
       const pdfData: QuotationPDFData = {
         share_token: quote.share_token, quote_number: quote.quote_number,
         customer_name: quote.customer_name, customer_phone: quote.customer_phone,
@@ -209,7 +209,7 @@ export default function QuotationNew() {
               {filteredProducts.map((p) => { const st = getStockInfo(p.stock_quantity, p.in_stock); return <button key={p.id} onClick={() => addProduct(p)} className="w-full text-left px-3 py-2 hover:bg-muted text-sm flex flex-wrap items-center justify-between gap-2"><span className="min-w-0">+ {p.name} <span className="text-xs text-muted-foreground">Ksh {p.sizes?.[0]?.price ?? 0}</span></span>{st.status === 'out' ? <span className="text-[11px] font-bold">SOLD OUT</span> : st.status === 'low' || st.status === 'few' ? <span className="text-[11px] font-bold">{st.label}</span> : null}</button>; })}
               {filteredProducts.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">No matches</div>}
             </div>}
-            {pricingOptions.length > 0 && <details className="border rounded-lg"><summary className="px-3 py-2 text-sm cursor-pointer">Add from pricing chart</summary><div className="max-h-48 overflow-y-auto divide-y">{pricingOptions.map((t) => t.sizes.map((sz) => <button key={\`\${t.name}-\${sz.size}\`} onClick={() => addPricing(t.name, sz)} className="w-full text-left px-3 py-2 hover:bg-muted text-sm">+ {t.name} — {sz.size} <span className="text-xs text-muted-foreground">Ksh {sz.price}</span></button>))}</div></details>}
+            {pricingOptions.length > 0 && <details className="border rounded-lg"><summary className="px-3 py-2 text-sm cursor-pointer">Add from pricing chart</summary><div className="max-h-48 overflow-y-auto divide-y">{pricingOptions.map((t) => t.sizes.map((sz) => <button key={`${t.name}-${sz.size}`} onClick={() => addPricing(t.name, sz)} className="w-full text-left px-3 py-2 hover:bg-muted text-sm">+ {t.name} — {sz.size} <span className="text-xs text-muted-foreground">Ksh {sz.price}</span></button>))}</div></details>}
           </div>
         </CardContent></Card>
 
