@@ -12,6 +12,7 @@ export interface QuotationPDFData {
   created_at: string;
   valid_until?: string | null;
   notes?: string | null;
+  rfq_details?: Record<string, any> | null;
   subtotal: number;
   discount: number;
   total: number;
@@ -94,7 +95,7 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
   doc.setFont('times', 'bold');
   doc.setFontSize(20);
   doc.setTextColor(...GOLD);
-  doc.text('QUOTATION', pageW - margin, 52, { align: 'right' });
+  doc.text(q.rfq_details ? 'SUPPLY QUOTATION' : 'QUOTATION', pageW - margin, 52, { align: 'right' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(230, 220, 190);
@@ -150,6 +151,38 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
     margin: { left: margin, right: margin },
   });
 
+  // RFQ specification and commercial information (standard quotation layout remains unchanged).
+  if (q.rfq_details) {
+    const r = q.rfq_details;
+    const detailRows: string[][] = [
+      ['RFQ / Item reference', r.reference || '—'],
+      ['Customer website', r.website || '—'],
+      ['Product specification', r.specification || '—'],
+      ['Fabric composition', r.fabric || '—'],
+      ['Fabric GSM', r.gsm || '—'],
+      ['Branding / customization', r.branding || '—'],
+      ['Production lead time', r.production_lead_time || '—'],
+      ['Delivery period', r.delivery_period || '—'],
+      ['Minimum order quantity', r.moq || '—'],
+      ['Sample availability', r.sample_availability || '—'],
+      ['Sample cost', r.sample_cost ? `Ksh ${Number(r.sample_cost).toLocaleString()}` : '—'],
+      ['Payment terms', r.payment_terms || '—'],
+      ['Tax details', r.tax_details || '—'],
+    ];
+    // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
+    const detailStart = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
+    autoTable(doc, {
+      startY: detailStart,
+      head: [['RFQ SPECIFICATIONS & COMMERCIAL TERMS', 'DETAILS']],
+      body: detailRows,
+      theme: 'grid',
+      headStyles: { fillColor: NAVY, textColor: GOLD, fontStyle: 'bold', fontSize: 9 },
+      bodyStyles: { fontSize: 8, textColor: INK, cellPadding: 5 },
+      columnStyles: { 0: { cellWidth: 155, fontStyle: 'bold' } },
+      margin: { left: margin, right: margin },
+    });
+  }
+
   // Totals
   // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
   let ty = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
@@ -162,6 +195,27 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
   if (q.discount > 0) {
     doc.text('Discount', totalsX, ty);
     doc.text(`- Ksh ${q.discount.toLocaleString()}`, pageW - margin, ty, { align: 'right' });
+    ty += 16;
+  }
+
+  if (q.rfq_details) {
+    const r = q.rfq_details;
+    const chargeRows: [string, number][] = [
+      ['Branding charge', Number(r.branding_charge) || 0],
+      ['Setup charge', Number(r.setup_charge) || 0],
+      ['Delivery charge', Number(r.delivery_charge) || 0],
+      [r.other_charges_note || 'Other charges', Number(r.other_charges) || 0],
+    ];
+    chargeRows.forEach(([label, value]) => {
+      if (value > 0) {
+        doc.text(label, totalsX, ty);
+        doc.text(`Ksh ${value.toLocaleString()}`, pageW - margin, ty, { align: 'right' });
+        ty += 16;
+      }
+    });
+    const vat = Number(r.vat_amount) || 0;
+    doc.text(`VAT (${Number(r.vat_rate) || 0}%)`, totalsX, ty);
+    doc.text(`Ksh ${vat.toLocaleString()}`, pageW - margin, ty, { align: 'right' });
     ty += 16;
   }
 
