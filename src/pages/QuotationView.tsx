@@ -109,6 +109,32 @@ export default function QuotationView() {
                 ))}
               </div>
 
+              {quotation.rfq_details && (
+                <div className="mt-6 rounded-lg border border-border p-4">
+                  <h3 className="font-semibold text-primary">RFQ specifications & commercial terms</h3>
+                  <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                    {([
+                      ['RFQ / Item reference', quotation.rfq_details.reference],
+                      ['Customer website', quotation.rfq_details.website],
+                      ['Product specification', quotation.rfq_details.specification],
+                      ['Fabric composition', quotation.rfq_details.fabric],
+                      ['Fabric GSM', quotation.rfq_details.gsm],
+                      ['Branding / customization', quotation.rfq_details.branding],
+                      ['Production lead time', quotation.rfq_details.production_lead_time],
+                      ['Delivery period', quotation.rfq_details.delivery_period],
+                      ['Minimum order quantity', quotation.rfq_details.moq],
+                      ['Sample availability', quotation.rfq_details.sample_availability],
+                      ['Sample cost', quotation.rfq_details.sample_cost ? `Ksh ${Number(quotation.rfq_details.sample_cost).toLocaleString()}` : ''],
+                      ['Payment terms', quotation.rfq_details.payment_terms],
+                      ['Tax details', quotation.rfq_details.tax_details],
+                    ] as [string, unknown][]).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '').map(([label, value]) => (
+                      <div key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium whitespace-pre-wrap">{String(value)}</p></div>
+                    ))}
+                  </div>
+                  {quotation.rfq_details.disclaimer && <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">{quotation.rfq_details.disclaimer}</p>}
+                </div>
+              )}
+
               <Button size="lg" className="mt-8 w-full bg-accent text-accent-foreground hover:bg-accent/90" onClick={handleDownload} disabled={downloading}>
                 {downloading ? <Loader2 className="animate-spin" /> : <Download />}
                 {downloading ? 'Preparing PDF…' : 'Download quotation PDF'}
