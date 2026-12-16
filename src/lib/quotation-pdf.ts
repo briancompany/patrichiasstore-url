@@ -282,7 +282,7 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
   // Notes use AutoTable so long text automatically continues onto additional pages.
   if (q.notes) {
     // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
-    const notesStart = (doc.lastAutoTable?.finalY ?? ty + 35) + 22;
+    const notesStart = ty + 50;
     autoTable(doc, {
       startY: notesStart,
       head: [['NOTES']],
