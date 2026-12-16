@@ -136,7 +136,7 @@ export default function QuotationHistory() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1 sm:justify-end">
-                  <Button variant="outline" size="sm" onClick={() => navigate(`/staff/quotations/${r.id}/edit`)} title="Edit quotation"><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="outline" size="sm" onClick={() => navigate(`/staff/quotations/${r.id}/edit`)} title="Edit quotation"><Pencil className="h-4 w-4 mr-1" />Edit</Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'print')}><Printer className="h-4 w-4" /></Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'download')}><Download className="h-4 w-4" /></Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'whatsapp')}><MessageCircle className="h-4 w-4" /></Button>
