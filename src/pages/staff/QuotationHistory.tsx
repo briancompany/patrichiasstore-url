@@ -6,7 +6,7 @@ import { StaffLayout } from '@/components/layout/StaffLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
-import { FileText, Trash2, Download, Printer, MessageCircle, Search, Plus } from 'lucide-react';
+import { FileText, Trash2, Download, Printer, MessageCircle, Search, Plus, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { downloadQuotation, printQuotation, whatsappQuotation, type QuotationPDFData, type QuotationRFQDetails } from '@/lib/quotation-pdf';
 
@@ -136,6 +136,7 @@ export default function QuotationHistory() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1 sm:justify-end">
+                  <Button variant="outline" size="sm" onClick={() => navigate(`/staff/quotations/${r.id}/edit`)} title="Edit quotation"><Pencil className="h-4 w-4" /></Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'print')}><Printer className="h-4 w-4" /></Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'download')}><Download className="h-4 w-4" /></Button>
                   <Button variant="outline" size="sm" onClick={() => openPdf(r, 'whatsapp')}><MessageCircle className="h-4 w-4" /></Button>
