@@ -85,7 +85,7 @@ export default function QuotationNew() {
   const vat = mode === 'rfq' ? Math.round(taxable * amount(rfq.vat_rate) / 100) : 0;
   const total = Math.max(0, subtotal - discount) + charges + vat;
   const setRfqField = (key: keyof RfqDetails, value: string) => setRfq((prev) => ({ ...prev, [key]: value }));
-  const addColourGroup = () => setColourGroups((prev) => [...prev, { product_name: 'School Tracksuit', color: '', rows: [{ size: '', quantity: 1, unit_price: 0 }] }]);
+  const addColourGroup = () => setColourGroups((prev) => [...prev, { product_name: '', color: '', rows: [{ size: '', quantity: 1, unit_price: 0 }] }]);
   const updateColourGroup = (groupIndex: number, patch: Partial<Pick<ColourGroup, 'product_name' | 'color'>>) =>
     setColourGroups((prev) => prev.map((group, index) => index === groupIndex ? { ...group, ...patch } : group));
   const removeColourGroup = (groupIndex: number) => setColourGroups((prev) => prev.filter((_, index) => index !== groupIndex));
@@ -110,7 +110,7 @@ export default function QuotationNew() {
     if (!customerName.trim()) return toast.error('Customer name required');
     if (!isValidKePhone(customerPhone)) return toast.error('Valid Kenyan phone required');
     if (!quotationItems.length) return toast.error(mode === 'rfq' ? 'Add at least one colour and size row' : 'Add at least one item');
-    if (quotationItems.some((i) => !i.product_name.trim() || !i.size.trim() || i.quantity < 1 || i.unit_price < 0 || !Number.isFinite(i.unit_price)))
+    if (quotationItems.some((i) => !i.product_name.trim() || (mode === 'rfq' && !i.size.trim()) || i.quantity < 1 || i.unit_price < 0 || !Number.isFinite(i.unit_price)))
       return toast.error('Every quotation row needs an item, size, valid price and quantity');
     if (mode === 'rfq' && colourGroups.some((group) => !group.product_name.trim() || !group.color.trim() || group.rows.length === 0 || group.rows.some((row) => !row.size.trim())))
       return toast.error('Complete each colour group and its size rows before saving');
@@ -263,7 +263,7 @@ export default function QuotationNew() {
                   <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Size</Label><Input value={it.size} onChange={(e) => updateLine(i, { size: e.target.value })} placeholder="e.g. 20" /></div>
                   <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Colour</Label><Input value={it.color} onChange={(e) => updateLine(i, { color: e.target.value })} /></div>
                   <div className="min-w-0 col-span-6 sm:col-span-1"><Label className="text-xs">Qty</Label><Input type="number" min={1} value={it.quantity} onChange={(e) => updateLine(i, { quantity: Math.max(1, parseInt(e.target.value) || 1) })} /></div>
-                  <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Unit price (Ksh)</Label><Input type="number" min={0} value={it.unit_price} onChange={(e) => updateLine(i, { unit_price: Math.max(0, Math.round(Number(e.target.value) || 0) })} /></div>
+                  <div className="min-w-0 col-span-6 sm:col-span-2"><Label className="text-xs">Unit price (Ksh)</Label><Input type="number" min={0} value={it.unit_price} onChange={(e) => updateLine(i, { unit_price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} /></div>
                   <div className="col-span-4 sm:col-span-1 flex justify-end"><Button variant="ghost" size="icon" onClick={() => removeLine(i)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
                   <div className="col-span-12 text-right text-xs text-muted-foreground">Line total: Ksh {(it.unit_price * it.quantity).toLocaleString()}</div>
                 </div>)}
