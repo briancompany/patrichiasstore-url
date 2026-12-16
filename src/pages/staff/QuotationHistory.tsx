@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { FileText, Trash2, Download, Printer, MessageCircle, Search, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-import { downloadQuotation, printQuotation, whatsappQuotation, type QuotationPDFData } from '@/lib/quotation-pdf';
+import { downloadQuotation, printQuotation, whatsappQuotation, type QuotationPDFData, type QuotationRFQDetails } from '@/lib/quotation-pdf';
 
 const PAGE_SIZE = 15;
 
@@ -27,7 +27,7 @@ interface QRow {
   notes: string | null;
   staff_name: string | null;
   share_token: string;
-  rfq_details: Record<string, any> | null;
+  rfq_details: QuotationRFQDetails | null;
 }
 
 export default function QuotationHistory() {
