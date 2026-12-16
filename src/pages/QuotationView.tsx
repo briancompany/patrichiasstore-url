@@ -111,6 +111,22 @@ export default function QuotationView() {
 
               {quotation.rfq_details && (
                 <div className="mt-6 rounded-lg border border-border p-4">
+                  <h3 className="font-semibold text-primary">Price breakdown</h3>
+                  <div className="mt-3 space-y-2 text-sm">
+                    <div className="flex justify-between"><span>Subtotal</span><span>Ksh {quotation.subtotal.toLocaleString()}</span></div>
+                    {quotation.discount > 0 && <div className="flex justify-between"><span>Discount</span><span>- Ksh {quotation.discount.toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.branding_charge) > 0 && <div className="flex justify-between"><span>Branding</span><span>Ksh {Number(quotation.rfq_details.branding_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.setup_charge) > 0 && <div className="flex justify-between"><span>Setup</span><span>Ksh {Number(quotation.rfq_details.setup_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.delivery_charge) > 0 && <div className="flex justify-between"><span>Delivery</span><span>Ksh {Number(quotation.rfq_details.delivery_charge).toLocaleString()}</span></div>}
+                    {Number(quotation.rfq_details.other_charges) > 0 && <div className="flex justify-between"><span>{quotation.rfq_details.other_charges_note || 'Other charges'}</span><span>Ksh {Number(quotation.rfq_details.other_charges).toLocaleString()}</span></div>}
+                    <div className="flex justify-between"><span>VAT ({Number(quotation.rfq_details.vat_rate) || 0}%)</span><span>Ksh {Number(quotation.rfq_details.vat_amount || 0).toLocaleString()}</span></div>
+                    <div className="flex justify-between border-t pt-2 font-bold text-primary"><span>Total</span><span>Ksh {quotation.total.toLocaleString()}</span></div>
+                  </div>
+                </div>
+              )}
+
+              {quotation.rfq_details && (
+                <div className="mt-6 rounded-lg border border-border p-4">
                   <h3 className="font-semibold text-primary">RFQ specifications & commercial terms</h3>
                   <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                     {([
