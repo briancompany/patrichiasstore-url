@@ -27,6 +27,7 @@ interface QRow {
   notes: string | null;
   staff_name: string | null;
   share_token: string;
+  rfq_details: Record<string, any> | null;
 }
 
 export default function QuotationHistory() {
