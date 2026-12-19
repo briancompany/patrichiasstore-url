@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
-import { Loader2, Phone, ArrowLeft } from 'lucide-react';
+import { Loader2, Phone, ArrowLeft, ShoppingCart, Plus } from 'lucide-react';
+import { toast } from 'sonner';
+import { CartItem } from '@/types/product';
+import { STORAGE_KEYS, storageGet, storageSet } from '@/lib/persist';
 import { slugify } from '@/lib/slug';
 import { ShopPriceChart } from '@/components/ShopPriceChart';
 import { usePricingChart } from '@/hooks/useProductCache';
@@ -44,6 +47,8 @@ export default function SchoolUniformPage() {
   const [requirements, setRequirements] = useState<UniformRequirement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>(() => storageGet<CartItem[]>(STORAGE_KEYS.shopCart) || []);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, { size: string; quantity: number }>>({});
 
   useEffect(() => {
     const loadSchool = async () => {
@@ -227,6 +232,37 @@ export default function SchoolUniformPage() {
     };
   }, [school, schoolSlug, products]);
 
+  const handleAddProductToCart = (product: Product) => {
+    const option = selectedOptions[product.id];
+    const availableSizes = pricingChart[product.type]?.length ? pricingChart[product.type] : product.sizes;
+    const selected = availableSizes.find((size) => size.size === (option?.size || availableSizes[0]?.size));
+    if (!selected) {
+      toast.error('Price or sizes are not available for this item yet. Please contact the store.');
+      return;
+    }
+    const quantity = Math.max(1, Math.floor(option?.quantity || 1));
+    const cartProduct: CartItem['product'] = {
+      id: product.id,
+      name: product.name,
+      school: school?.name || 'General',
+      type: product.type as CartItem['product']['type'],
+      image: product.image_url || '',
+      sizes: availableSizes,
+      inStock: product.in_stock,
+      description: product.description || undefined,
+    };
+    const nextCart = [...cart];
+    const existing = nextCart.findIndex((item) => item.product.id === product.id && item.selectedSize === selected.size);
+    if (existing >= 0) {
+      nextCart[existing] = { ...nextCart[existing], quantity: nextCart[existing].quantity + quantity, price: nextCart[existing].price + selected.price * quantity };
+    } else {
+      nextCart.push({ product: cartProduct, selectedSize: selected.size, quantity, price: selected.price * quantity });
+    }
+    setCart(nextCart);
+    storageSet(STORAGE_KEYS.shopCart, nextCart);
+    toast.success(`${product.name} added to cart. You can add another uniform.`);
+  };
+
   const handleOrderThisSchool = () => {
     if (school) {
       navigate(`/uniform-shop?school=${school.id}`);
@@ -325,33 +361,65 @@ export default function SchoolUniformPage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {products.map((product) => (
-              <Link key={product.id} to={`/uniform-shop?school=${school.id}`} className="block">
-                <Card className="h-full hover:shadow-md transition-shadow">
+            {products.map((product) => {
+              const sizes = pricingChart[product.type]?.length ? pricingChart[product.type] : product.sizes;
+              const option = selectedOptions[product.id];
+              return (
+                <Card key={product.id} className="h-full hover:shadow-md transition-shadow">
                   {product.image_url && (
                     <img src={product.image_url} alt={product.name} className="w-full h-32 object-cover rounded-t-lg" loading="lazy" />
                   )}
-                  <CardContent className="p-3">
+                  <CardContent className="p-3 space-y-3">
                     <p className="font-medium text-sm">{product.name}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <Badge variant="secondary">{product.type}</Badge>
                       {product.in_stock && product.stock_quantity > 0 ? (
-                        <Badge variant="outline" className="border-emerald-500 text-emerald-700">
-                          In stock · {product.stock_quantity}
-                        </Badge>
+                        <Badge variant="outline" className="border-emerald-500 text-emerald-700">In stock · {product.stock_quantity}</Badge>
                       ) : (
                         <Badge variant="destructive">Special order · Out of stock</Badge>
                       )}
                     </div>
-                    {(pricingChart[product.type]?.length ? pricingChart[product.type] : product.sizes)?.length ? (
-                      <p className="text-sm text-muted-foreground mt-1">From KES {Math.min(...(pricingChart[product.type]?.length ? pricingChart[product.type] : product.sizes).map((size) => Number(size.price))).toLocaleString('en-KE')}</p>
-                    ) : null}
+                    {sizes.length > 0 ? (
+                      <>
+                        <label className="block text-xs font-medium">Choose size
+                          <select
+                            className="mt-1 w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                            value={option?.size || sizes[0].size}
+                            onChange={(event) => setSelectedOptions((current) => ({ ...current, [product.id]: { size: event.target.value, quantity: current[product.id]?.quantity || 1 } }))}
+                          >
+                            {sizes.map((size) => <option key={size.size} value={size.size}>{size.size} — KES {Number(size.price).toLocaleString('en-KE')}</option>)}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-medium">Quantity
+                          <input
+                            type="number" min="1" step="1"
+                            className="mt-1 w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                            value={option?.quantity || 1}
+                            onChange={(event) => setSelectedOptions((current) => ({ ...current, [product.id]: { size: current[product.id]?.size || sizes[0].size, quantity: Math.max(1, Number(event.target.value) || 1) } }))}
+                          />
+                        </label>
+                        <Button className="w-full" onClick={() => handleAddProductToCart(product)}>
+                          <Plus className="h-4 w-4 mr-2" /> Add to Cart
+                        </Button>
+                      </>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Please contact us for size and price details.</p>
+                    )}
                   </CardContent>
                 </Card>
-              </Link>
-            ))}
-            <div className="col-span-full">
-              <Button onClick={handleOrderThisSchool} className="w-full">Order for {school.name}</Button>
+              );
+            })}
+            <div className="col-span-full space-y-3">
+              {cart.length > 0 && (
+                <div className="rounded-xl border-2 border-accent bg-accent/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <ShoppingCart className="h-5 w-5" />
+                    <div><p className="font-semibold">{cart.reduce((sum, item) => sum + item.quantity, 0)} items in cart</p><p className="text-sm text-muted-foreground">KES {cart.reduce((sum, item) => sum + item.price, 0).toLocaleString('en-KE')}</p></div>
+                  </div>
+                  <Button onClick={() => navigate('/order', { state: { cart } })}>Proceed to Order <ShoppingCart className="h-4 w-4 ml-2" /></Button>
+                </div>
+              )}
+              <Button onClick={handleOrderThisSchool} variant="outline" className="w-full">Browse all {school.name} uniforms</Button>
             </div>
           </div>
         )}
