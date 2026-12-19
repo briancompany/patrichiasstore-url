@@ -73,6 +73,7 @@ export default function SchoolUniformPage() {
       const legacySchoolSlugAliases: Record<string, string[]> = {
         hillcrest: ['hillcrest-international', 'hillcrest-international-school'],
         'hillcrest-international': ['hillcrest'],
+        'mangu-high-school': ['-mangu-high-school'],
       };
       const requestedSlugs = new Set([
         schoolSlug || '',
