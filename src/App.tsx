@@ -49,6 +49,7 @@ const AdminReviews = lazy(() => import("./pages/admin/ReviewsManager"));
 const AdminStoreContent = lazy(() => import("./pages/admin/StoreContent"));
 const AdminStaff = lazy(() => import("./pages/admin/Staff"));
 const AdminAds = lazy(() => import("./pages/admin/Ads"));
+const AdminRecordsGoals = lazy(() => import("./pages/admin/RecordsGoals"));
 
 // Staff chunks are completely separate from the public customer bundle.
 const StaffLogin = lazy(() => import("./pages/staff/Login"));
@@ -128,6 +129,7 @@ const App = () => (
             <Route path="/admin/store-content" element={<LazyPage><AdminStoreContent /></LazyPage>} />
             <Route path="/admin/staff" element={<LazyPage><AdminStaff /></LazyPage>} />
             <Route path="/admin/ads" element={<LazyPage><AdminAds /></LazyPage>} />
+            <Route path="/admin/records-goals" element={<LazyPage><AdminRecordsGoals /></LazyPage>} />
 
             <Route path="/staff/login" element={<LazyPage><StaffLogin /></LazyPage>} />
             <Route path="/staff" element={<LazyPage><StaffDashboard /></LazyPage>} />

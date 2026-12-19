@@ -22,6 +22,7 @@ import {
   UserCog,
   Megaphone,
   BellRing,
+  Printer,
 } from 'lucide-react';
 import storeLogo from '@/assets/logo-with-patrichia-256.png';
 import { supabase } from '@/integrations/supabase/client';
@@ -46,6 +47,7 @@ const navItems = [
   { name: 'Store Content', path: '/admin/store-content', icon: FileImage },
   { name: 'Monitor', path: '/admin/monitor', icon: AlertTriangle },
   { name: 'Customer Communications', path: '/admin/communications', icon: BellRing },
+  { name: 'Records & Goals', path: '/admin/records-goals', icon: Printer },
   { name: 'Settings', path: '/admin/settings', icon: Settings },
 ];
 

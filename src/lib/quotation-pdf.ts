@@ -194,8 +194,7 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
       ['Tax details', r.tax_details || '—'],
       ['RFQ disclaimer', r.disclaimer || '—'],
     ];
-    // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
-    const detailStart = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
+    const detailStart = ((doc as typeof doc & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y + 100) + 18;
     autoTable(doc, {
       startY: detailStart,
       head: [['RFQ SPECIFICATIONS & COMMERCIAL TERMS', 'DETAILS']],
@@ -281,7 +280,7 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
 
   // Notes use AutoTable so long text automatically continues onto additional pages.
   if (q.notes) {
-    // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
+
     const notesStart = ty + 50;
     autoTable(doc, {
       startY: notesStart,
