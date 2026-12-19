@@ -97,7 +97,7 @@ export default function RecordsGoals() {
     return new Date(`${date}T00:00:00`) >= cutoff;
   };
 
-  const visiblePayments = useMemo(() => records.flatMap(r => (r.printing_record_payments || []).filter(p => inSelectedRange(p.paid_at.slice(0,10)))), [records, range, customFrom, customTo]);
+  const visiblePayments = records.flatMap(r => (r.printing_record_payments || []).filter(p => inSelectedRange(p.paid_at.slice(0,10))));
 
   const visibleRecords = useMemo(() => {
     if (range === "custom") return records.filter(r => (!customFrom || r.record_date >= customFrom) && (!customTo || r.record_date <= customTo));
@@ -124,11 +124,16 @@ export default function RecordsGoals() {
       const key = r.record_date.slice(0, 7);
       const row = map.get(key) || { month: key, garments: 0, received: 0 };
       row.garments += (r.printing_record_items || []).reduce((n, i) => n + Number(i.quantity), 0);
-      row.received += receivedFor(r);
       map.set(key, row);
     });
+    records.forEach(r => (r.printing_record_payments || []).filter(p => inSelectedRange(p.paid_at.slice(0,10))).forEach(p => {
+      const key = p.paid_at.slice(0, 7);
+      const row = map.get(key) || { month: key, garments: 0, received: 0 };
+      row.received += Number(p.amount);
+      map.set(key, row);
+    }));
     return [...map.values()].sort((a,b) => a.month.localeCompare(b.month));
-  }, [visibleRecords]);
+  }, [visibleRecords, records, range, customFrom, customTo]);
 
   const addItem = () => setItems(current => [...current, { garment_type: "", quantity: 1, unit_price: 0 }]);
   const updateItem = (index: number, key: keyof ItemDraft, value: string) => setItems(current => current.map((item, i) => i === index ? { ...item, [key]: key === "garment_type" ? value : Number(value) } : item));
