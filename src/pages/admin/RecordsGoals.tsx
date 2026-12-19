@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Printer, Target, Wallet, TrendingUp, RefreshCw, Mail, CheckCircle2, CalendarDays, Loader2 } from "lucide-react";
+import { Plus, Trash2, Printer, Target, Wallet, TrendingUp, RefreshCw, Mail, Loader2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type ItemDraft = { garment_type: string; quantity: number; unit_price: number };
@@ -191,7 +191,15 @@ export default function RecordsGoals() {
     if (error) toast.error(error.message); else toast.success("Reminder settings saved");
   };
 
-  const recommendationGoals = goals.filter(g => g.status !== "completed" && g.target_amount && Number(g.target_amount) <= Number(settings.available_for_goals));
+  const recommendationGoals = useMemo(() => {
+    let remaining = Number(settings.available_for_goals) || 0;
+    const selected: Goal[] = [];
+    [...goals].filter(g => g.status !== "completed" && Number(g.target_amount) > 0).sort((a,b) => Number(a.target_amount)-Number(b.target_amount)).forEach(goal => {
+      const amount = Number(goal.target_amount);
+      if (amount <= remaining) { selected.push(goal); remaining -= amount; }
+    });
+    return selected;
+  }, [goals, settings.available_for_goals]);
   const outstanding = Math.max(0, totals.charged - totals.received);
 
   if (loading) return <AdminLayout><div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div></AdminLayout>;
