@@ -23,17 +23,19 @@ Deno.serve(async (req) => {
 
   const now = new Date();
   const since = lastLog?.sent_at ?? new Date(now.getTime() - intervalDays * 86400000).toISOString();
-  const [{ data: records }, { data: goals }, { data: targets }, { data: allRecords }] = await Promise.all([
+  const [{ data: records }, { data: goals }, { data: targets }, { data: allRecords }, { data: periodPayments }, { data: allPayments }] = await Promise.all([
     supabase.from("printing_records").select("id,record_date,activity_status,school_customer,printing_record_items(quantity,unit_price),printing_record_payments(amount)").gte("record_date", since.slice(0,10)).lte("record_date", now.toISOString().slice(0,10)),
     supabase.from("personal_goals").select("title,target_amount,target_year,target_month,deadline,status,completed_at").order("deadline"),
     supabase.from("printing_targets").select("*").lte("starts_on", now.toISOString().slice(0,10)).gte("ends_on", now.toISOString().slice(0,10)),
-    supabase.from("printing_records").select("record_date,printing_record_items(quantity),printing_record_payments(amount)").lte("record_date", now.toISOString().slice(0,10)),
+    supabase.from("printing_records").select("record_date,printing_record_items(quantity)").lte("record_date", now.toISOString().slice(0,10)),
+    supabase.from("printing_record_payments").select("amount,paid_at").gte("paid_at", since).lte("paid_at", now.toISOString()),
+    supabase.from("printing_record_payments").select("amount,paid_at").lte("paid_at", now.toISOString()),
   ]);
 
   const rows = records ?? [];
   const garments = rows.reduce((sum: number, r: any) => sum + (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity), 0), 0);
   const charged = rows.reduce((sum: number, r: any) => sum + (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity) * Number(i.unit_price), 0), 0);
-  const received = rows.reduce((sum: number, r: any) => sum + (r.printing_record_payments ?? []).reduce((n: number, p: any) => n + Number(p.amount), 0), 0);
+  const received = (periodPayments ?? []).reduce((sum: number, p: any) => sum + Number(p.amount), 0);
   const available = Number(settings.available_for_goals ?? 0);
   let remaining = available;
   const affordable = (goals ?? []).filter((g: any) => g.status !== "completed" && g.target_amount && Number(g.target_amount) > 0)
@@ -55,7 +57,7 @@ Deno.serve(async (req) => {
     const periodRecords = (allRecords ?? []).filter((r: any) => r.record_date >= t.starts_on && r.record_date <= t.ends_on);
     const actual = periodRecords.reduce((sum: number, r: any) => sum + (t.metric === "garments"
       ? (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity), 0)
-      : (r.printing_record_payments ?? []).reduce((n: number, p: any) => n + Number(p.amount), 0)), 0);
+      : (allPayments ?? []).filter((p: any) => p.paid_at.slice(0,10) >= t.starts_on && p.paid_at.slice(0,10) <= t.ends_on).reduce((n: number, p: any) => n + Number(p.amount), 0)), 0);
     const progress = Math.min(100, Math.round(actual / Number(t.target_value) * 100));
     return `<li>${esc(t.period_type)} ${esc(t.metric)}: ${actual.toLocaleString("en-KE")} / ${Number(t.target_value).toLocaleString("en-KE")} (${progress}%)</li>`;
   }).join("") || "<li>No active targets set.</li>";
