@@ -194,7 +194,6 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
       ['Tax details', r.tax_details || '—'],
       ['RFQ disclaimer', r.disclaimer || '—'],
     ];
-    // @ts-expect-error jspdf-autotable augments doc with lastAutoTable
     const detailStart = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
     autoTable(doc, {
       startY: detailStart,
