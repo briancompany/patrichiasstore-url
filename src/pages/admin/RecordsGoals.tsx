@@ -58,6 +58,8 @@ export default function RecordsGoals() {
   const [targetStart, setTargetStart] = useState(`${new Date().getFullYear()}-01-01`);
   const [targetEnd, setTargetEnd] = useState(`${new Date().getFullYear()}-12-31`);
   const [range, setRange] = useState("30");
+  const [compareYearOne, setCompareYearOne] = useState(String(new Date().getFullYear()));
+  const [compareYearTwo, setCompareYearTwo] = useState(String(new Date().getFullYear()-1));
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
@@ -95,6 +97,17 @@ export default function RecordsGoals() {
     const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
     return records.filter(r => new Date(`${r.record_date}T00:00:00`) >= cutoff);
   }, [records, range, customFrom, customTo]);
+
+  const typeChartData = useMemo(() => {
+    const map = new Map<string, number>();
+    visibleRecords.forEach(r => (r.printing_record_items || []).forEach(i => map.set(i.garment_type, (map.get(i.garment_type) || 0) + Number(i.quantity))));
+    return [...map.entries()].map(([type, garments]) => ({ type, garments })).sort((a,b) => b.garments-a.garments);
+  }, [visibleRecords]);
+
+  const yearlyComparison = useMemo(() => [compareYearOne, compareYearTwo].map(year => {
+    const rows = records.filter(r => r.record_date.startsWith(year));
+    return { year, garments: rows.reduce((n,r)=>n+r.printing_record_items.reduce((s,i)=>s+i.quantity,0),0), charged: rows.reduce((n,r)=>n+totalFor(r),0), received: rows.reduce((n,r)=>n+receivedFor(r),0) };
+  }), [records, compareYearOne, compareYearTwo]);
 
   const chartData = useMemo(() => {
     const map = new Map<string, { month: string; garments: number; received: number }>();
@@ -208,7 +221,7 @@ export default function RecordsGoals() {
               {recommendationGoals.length ? recommendationGoals.map(g => <div key={g.id} className="rounded-lg border p-3"><Badge variant="secondary">Within available amount</Badge><p className="mt-1 font-medium">{g.title}</p><p className="text-sm text-muted-foreground">{cash(Number(g.target_amount))}</p></div>) : <p className="rounded-lg bg-muted p-3 text-sm">No pending goal currently fits the available amount. Keep building your available funds and update the figure after business commitments are considered.</p>}
             </CardContent></Card>
           </div>
-          <Card><CardHeader><CardTitle className="text-base">Production and payments</CardTitle></CardHeader><CardContent><ChartView data={chartData} /></CardContent></Card>
+          <div className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle className="text-base">Production and payments</CardTitle></CardHeader><CardContent><ChartView data={chartData} /></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Clothing types printed</CardTitle></CardHeader><CardContent>{typeChartData.length?<div className="h-72"><ResponsiveContainer width="100%" height="100%"><BarChart data={typeChartData} layout="vertical" margin={{left:12}}><CartesianGrid strokeDasharray="3 3"/><XAxis type="number"/><YAxis type="category" dataKey="type" width={100}/><Tooltip/><Bar dataKey="garments" name="Pieces" fill="#d4af37"/></BarChart></ResponsiveContainer></div>:<Empty>Clothing breakdown appears after printing records are added.</Empty>}</CardContent></Card></div>
         </TabsContent>
         <TabsContent value="printing" className="space-y-4">
           <Card><CardHeader><CardTitle className="text-base">Add daily printing record</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -278,7 +291,7 @@ export default function RecordsGoals() {
             <div className="grid gap-3 sm:grid-cols-3"><Stat title="Garments" value={visibleRecords.reduce((n,r)=>n+r.printing_record_items.reduce((s,i)=>s+i.quantity,0),0).toLocaleString("en-KE")}/><Stat title="Charged" value={cash(visibleRecords.reduce((n,r)=>n+totalFor(r),0))}/><Stat title="Received" value={cash(visibleRecords.reduce((n,r)=>n+receivedFor(r),0))}/></div>
             <ChartView data={chartData}/>
           </CardContent></Card>
-          <Card><CardHeader><CardTitle className="text-base">Yearly personal goal summary</CardTitle></CardHeader><CardContent><p className="text-sm">Completed {goals.filter(g=>g.status==="completed").length} of {goals.length} goals ({goals.length?Math.round(goals.filter(g=>g.status==="completed").length/goals.length*100):0}%).</p></CardContent></Card>
+          <Card><CardHeader><CardTitle className="text-base">Compare different years</CardTitle></CardHeader><CardContent className="space-y-3"><div className="flex flex-wrap gap-3"><Field label="First year"><Input type="number" value={compareYearOne} onChange={e=>setCompareYearOne(e.target.value)}/></Field><Field label="Second year"><Input type="number" value={compareYearTwo} onChange={e=>setCompareYearTwo(e.target.value)}/></Field></div><div className="grid gap-3 sm:grid-cols-2">{yearlyComparison.map(y=><div key={y.year} className="rounded-lg border p-3"><p className="font-semibold">{y.year}</p><p className="text-sm">Garments: {y.garments.toLocaleString("en-KE")}</p><p className="text-sm">Charged: {cash(y.charged)}</p><p className="text-sm">Received: {cash(y.received)}</p></div>)}</div></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Personal goal summary</CardTitle></CardHeader><CardContent><p className="text-sm">Completed {goals.filter(g=>g.status==="completed").length} of {goals.length} goals ({goals.length?Math.round(goals.filter(g=>g.status==="completed").length/goals.length*100):0}%).</p></CardContent></Card>
         </TabsContent>
         <TabsContent value="settings" className="space-y-4">
           <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><Mail className="h-4 w-4"/>Email reminders</CardTitle></CardHeader><CardContent className="space-y-4">
