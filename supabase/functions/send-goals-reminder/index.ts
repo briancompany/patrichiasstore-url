@@ -55,9 +55,9 @@ Deno.serve(async (req) => {
     : "<li>No goals saved yet.</li>";
   const targetRows = (targets ?? []).map((t: any) => {
     const periodRecords = (allRecords ?? []).filter((r: any) => r.record_date >= t.starts_on && r.record_date <= t.ends_on);
-    const actual = periodRecords.reduce((sum: number, r: any) => sum + (t.metric === "garments"
-      ? (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity), 0)
-      : (allPayments ?? []).filter((p: any) => p.paid_at.slice(0,10) >= t.starts_on && p.paid_at.slice(0,10) <= t.ends_on).reduce((n: number, p: any) => n + Number(p.amount), 0)), 0);
+    const actual = t.metric === "garments"
+      ? periodRecords.reduce((sum: number, r: any) => sum + (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity), 0), 0)
+      : (allPayments ?? []).filter((p: any) => p.paid_at.slice(0,10) >= t.starts_on && p.paid_at.slice(0,10) <= t.ends_on).reduce((sum: number, p: any) => sum + Number(p.amount), 0);
     const progress = Math.min(100, Math.round(actual / Number(t.target_value) * 100));
     return `<li>${esc(t.period_type)} ${esc(t.metric)}: ${actual.toLocaleString("en-KE")} / ${Number(t.target_value).toLocaleString("en-KE")} (${progress}%)</li>`;
   }).join("") || "<li>No active targets set.</li>";
