@@ -21,7 +21,8 @@ type RecordRow = {
 };
 type Goal = { id: string; title: string; notes: string | null; target_amount: number | null; target_year: number; target_month: number | null; deadline: string | null; status: string; completed_at: string | null };
 type Target = { id: string; period_type: string; metric: string; target_value: number; starts_on: string; ends_on: string; label: string | null };
-type Settings = { reminder_email: string | null; reminder_frequency: string; reminders_enabled: boolean; available_for_goals: number };\ntype EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };
+type Settings = { reminder_email: string | null; reminder_frequency: string; reminders_enabled: boolean; available_for_goals: number };
+type EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };\ntype EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const cash = (n: number) => `KSh ${Math.round(n).toLocaleString("en-KE")}`;
@@ -32,7 +33,10 @@ const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-
 export default function RecordsGoals() {
   const [records, setRecords] = useState<RecordRow[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [targets, setTargets] = useState<Target[]>([]);\n  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);\n  const [customFrom, setCustomFrom] = useState("");\n  const [customTo, setCustomTo] = useState(today());
+  const [targets, setTargets] = useState<Target[]>([]);
+  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState(today());\n  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);\n  const [customFrom, setCustomFrom] = useState("");\n  const [customTo, setCustomTo] = useState(today());
   const [settings, setSettings] = useState<Settings>({ reminder_email: "", reminder_frequency: "fortnightly", reminders_enabled: false, available_for_goals: 0 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,7 +66,8 @@ export default function RecordsGoals() {
       supabase.from("printing_records" as any).select("*,printing_record_items(*),printing_record_payments(*)").order("record_date", { ascending: false }),
       supabase.from("personal_goals" as any).select("*").order("target_year", { ascending: false }).order("deadline"),
       supabase.from("printing_targets" as any).select("*").order("starts_on", { ascending: false }),
-      supabase.from("records_goals_settings" as any).select("*").eq("id", 1).maybeSingle(),\n      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),
+      supabase.from("records_goals_settings" as any).select("*").eq("id", 1).maybeSingle(),
+      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),\n      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),
     ]);
     const error = r.error || g.error || t.error || s.error;
     if (error) toast.error(error.message || "Could not load records and goals");
@@ -70,7 +75,8 @@ export default function RecordsGoals() {
       setRecords((r.data || []) as unknown as RecordRow[]);
       setGoals((g.data || []) as unknown as Goal[]);
       setTargets((t.data || []) as unknown as Target[]);
-      if (s.data) setSettings(s.data as unknown as Settings);\n      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
+      if (s.data) setSettings(s.data as unknown as Settings);
+      setEmailLogs((logs.data || []) as unknown as EmailLog[]);\n      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
     }
     setLoading(false);
   }, []);
@@ -83,6 +89,7 @@ export default function RecordsGoals() {
   }, { garments: 0, charged: 0, received: 0 }), [records]);
 
   const visibleRecords = useMemo(() => {
+    if (range === "custom") return records.filter(r => (!customFrom || r.record_date >= customFrom) && (!customTo || r.record_date <= customTo));
     if (range === "all") return records;
     const days = Number(range);
     const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
@@ -267,6 +274,7 @@ export default function RecordsGoals() {
         </TabsContent>
         <TabsContent value="reports" className="space-y-4">
           <Card><CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle className="text-base">Production report</CardTitle><Select value={range} onValueChange={setRange}><SelectTrigger className="w-44"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="14">Last 2 weeks</SelectItem><SelectItem value="30">Last month</SelectItem><SelectItem value="90">Last 3 months</SelectItem><SelectItem value="365">Last year</SelectItem><SelectItem value="custom">Custom dates</SelectItem><SelectItem value="all">All records</SelectItem></SelectContent></Select></div></CardHeader><CardContent className="space-y-4">
+            {range === "custom" && <div className="grid max-w-xl gap-3 sm:grid-cols-2"><Field label="From"><Input type="date" value={customFrom} onChange={e=>setCustomFrom(e.target.value)} /></Field><Field label="To"><Input type="date" value={customTo} onChange={e=>setCustomTo(e.target.value)} /></Field></div>}
             <div className="grid gap-3 sm:grid-cols-3"><Stat title="Garments" value={visibleRecords.reduce((n,r)=>n+r.printing_record_items.reduce((s,i)=>s+i.quantity,0),0).toLocaleString("en-KE")}/><Stat title="Charged" value={cash(visibleRecords.reduce((n,r)=>n+totalFor(r),0))}/><Stat title="Received" value={cash(visibleRecords.reduce((n,r)=>n+receivedFor(r),0))}/></div>
             <ChartView data={chartData}/>
           </CardContent></Card>
