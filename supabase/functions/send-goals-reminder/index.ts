@@ -23,10 +23,11 @@ Deno.serve(async (req) => {
 
   const now = new Date();
   const since = lastLog?.sent_at ?? new Date(now.getTime() - intervalDays * 86400000).toISOString();
-  const [{ data: records }, { data: goals }, { data: targets }] = await Promise.all([
+  const [{ data: records }, { data: goals }, { data: targets }, { data: allRecords }] = await Promise.all([
     supabase.from("printing_records").select("id,record_date,activity_status,school_customer,printing_record_items(quantity,unit_price),printing_record_payments(amount)").gte("record_date", since.slice(0,10)).lte("record_date", now.toISOString().slice(0,10)),
-    supabase.from("personal_goals").select("title,target_amount,target_year,target_month,deadline,status").neq("status","completed").order("deadline"),
+    supabase.from("personal_goals").select("title,target_amount,target_year,target_month,deadline,status,completed_at").order("deadline"),
     supabase.from("printing_targets").select("*").lte("starts_on", now.toISOString().slice(0,10)).gte("ends_on", now.toISOString().slice(0,10)),
+    supabase.from("printing_records").select("record_date,printing_record_items(quantity),printing_record_payments(amount)").lte("record_date", now.toISOString().slice(0,10)),
   ]);
 
   const rows = records ?? [];
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
   const received = rows.reduce((sum: number, r: any) => sum + (r.printing_record_payments ?? []).reduce((n: number, p: any) => n + Number(p.amount), 0), 0);
   const available = Number(settings.available_for_goals ?? 0);
   let remaining = available;
-  const affordable = (goals ?? []).filter((g: any) => g.target_amount && Number(g.target_amount) > 0)
+  const affordable = (goals ?? []).filter((g: any) => g.status !== "completed" && g.target_amount && Number(g.target_amount) > 0)
     .sort((a: any, b: any) => Number(a.target_amount) - Number(b.target_amount))
     .filter((g: any) => {
       const amount = Number(g.target_amount);
@@ -48,15 +49,22 @@ Deno.serve(async (req) => {
     : `<p>No saved goal is currently within the available-for-goals amount of <strong>${money(available)}</strong>. That is okay: keep building the amount rather than forcing a purchase. Update the available amount when your business commitments have been considered.</p>`;
 
   const goalRows = (goals ?? []).length
-    ? (goals ?? []).map((g: any) => `<li>${esc(g.title)} — ${g.target_amount ? money(Number(g.target_amount)) : "No amount set"} (${g.status.replaceAll("_"," ")})</li>`).join("")
-    : "<li>No pending goals saved yet.</li>";
-  const targetRows = (targets ?? []).map((t: any) => `<li>${esc(t.period_type)} ${esc(t.metric)} target: ${Number(t.target_value).toLocaleString("en-KE")}</li>`).join("") || "<li>No active targets set.</li>";
+    ? (goals ?? []).map((g: any) => `<li>${esc(g.title)} — ${g.target_amount ? money(Number(g.target_amount)) : "No amount set"} (${String(g.status).replace(/_/g," ")})</li>`).join("")
+    : "<li>No goals saved yet.</li>";
+  const targetRows = (targets ?? []).map((t: any) => {
+    const periodRecords = (allRecords ?? []).filter((r: any) => r.record_date >= t.starts_on && r.record_date <= t.ends_on);
+    const actual = periodRecords.reduce((sum: number, r: any) => sum + (t.metric === "garments"
+      ? (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity), 0)
+      : (r.printing_record_payments ?? []).reduce((n: number, p: any) => n + Number(p.amount), 0)), 0);
+    const progress = Math.min(100, Math.round(actual / Number(t.target_value) * 100));
+    return `<li>${esc(t.period_type)} ${esc(t.metric)}: ${actual.toLocaleString("en-KE")} / ${Number(t.target_value).toLocaleString("en-KE")} (${progress}%)</li>`;
+  }).join("") || "<li>No active targets set.</li>";
 
   const html = `<div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#17233f">
     <div style="background:#0b1736;color:white;padding:22px;border-radius:12px"><h2 style="margin:0;color:#d4af37">Patrichia Store — Goals & Progress</h2><p style="margin:8px 0 0">Your latest business and personal progress summary</p></div>
     <h3>Printing activity since your last report</h3><p>Garments printed: <strong>${garments.toLocaleString("en-KE")}</strong><br>Amount charged: <strong>${money(charged)}</strong><br>Money received: <strong>${money(received)}</strong></p>
     <h3>Active business targets</h3><ul>${targetRows}</ul>
-    <h3>Your pending personal goals</h3><ul>${goalRows}</ul>
+    <h3>Your personal goals</h3><p>Completed: ${(goals ?? []).filter((g: any) => g.status === "completed").length} of ${(goals ?? []).length}</p><ul>${goalRows}</ul>
     <h3>Goal affordability guidance</h3><p>Available for goals (your saved figure): <strong>${money(available)}</strong></p><ul>${affordable.length ? recommendations : ""}</ul>${affordable.length ? "" : recommendations}
     <p style="font-size:12px;color:#64748b">Recommendations use the available-for-goals amount you entered. Money received from printing is not automatically treated as profit or personal spending money.</p>
   </div>`;
@@ -71,7 +79,7 @@ Deno.serve(async (req) => {
 
   const { error: logError } = await supabase.from("records_goals_email_logs").insert({
     recipient_email: settings.reminder_email, period_start: since, period_end: now.toISOString(),
-    summary: { garments, charged, received, pending_goals: (goals ?? []).length },
+    summary: { garments, charged, received, pending_goals: (goals ?? []).filter((g: any) => g.status !== "completed").length, completed_goals: (goals ?? []).filter((g: any) => g.status === "completed").length },
   });
   if (logError) return json({ error: logError.message, emailSent: true }, 500);
   return json({ sent: true, recipient: settings.reminder_email, garments, charged, received });
