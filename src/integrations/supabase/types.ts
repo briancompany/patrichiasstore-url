@@ -878,6 +878,49 @@ export type Database = {
           },
         ]
       }
+      personal_goals: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          deadline: string | null
+          id: string
+          notes: string | null
+          status: string
+          target_amount: number | null
+          target_month: number | null
+          target_year: number
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          deadline?: string | null
+          id?: string
+          notes?: string | null
+          status?: string
+          target_amount?: number | null
+          target_month?: number | null
+          target_year?: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          deadline?: string | null
+          id?: string
+          notes?: string | null
+          status?: string
+          target_amount?: number | null
+          target_month?: number | null
+          target_year?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       pricing_chart: {
         Row: {
           created_at: string
@@ -903,6 +946,143 @@ export type Database = {
           size?: string
           uniform_type?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      printing_record_items: {
+        Row: {
+          created_at: string
+          garment_type: string
+          id: string
+          quantity: number
+          record_id: string
+          unit_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          garment_type: string
+          id?: string
+          quantity: number
+          record_id: string
+          unit_price: number
+        }
+        Update: {
+          created_at?: string
+          garment_type?: string
+          id?: string
+          quantity?: number
+          record_id?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "printing_record_items_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "printing_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      printing_record_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          notes: string | null
+          paid_at: string
+          record_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          notes?: string | null
+          paid_at?: string
+          record_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          notes?: string | null
+          paid_at?: string
+          record_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "printing_record_payments_record_id_fkey"
+            columns: ["record_id"]
+            isOneToOne: false
+            referencedRelation: "printing_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      printing_records: {
+        Row: {
+          activity_status: string
+          created_at: string
+          id: string
+          notes: string | null
+          record_date: string
+          school_customer: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activity_status?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          record_date: string
+          school_customer?: string | null
+          updated_at?: string
+        }
+        Update: {
+          activity_status?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          record_date?: string
+          school_customer?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      printing_targets: {
+        Row: {
+          created_at: string
+          ends_on: string
+          id: string
+          label: string | null
+          metric: string
+          period_type: string
+          starts_on: string
+          target_value: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          ends_on: string
+          id?: string
+          label?: string | null
+          metric: string
+          period_type: string
+          starts_on: string
+          target_value: number
+        }
+        Update: {
+          created_at?: string
+          ends_on?: string
+          id?: string
+          label?: string | null
+          metric?: string
+          period_type?: string
+          starts_on?: string
+          target_value?: number
         }
         Relationships: []
       }
@@ -1244,6 +1424,135 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: true
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      records_goals_email_logs: {
+        Row: {
+          id: string
+          period_end: string | null
+          period_start: string | null
+          recipient_email: string
+          sent_at: string
+          summary: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          period_end?: string | null
+          period_start?: string | null
+          recipient_email: string
+          sent_at?: string
+          summary?: NonNullable<Json>
+        }
+        Update: {
+          id?: string
+          period_end?: string | null
+          period_start?: string | null
+          recipient_email?: string
+          sent_at?: string
+          summary?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      records_goals_settings: {
+        Row: {
+          available_for_goals: number
+          id: number
+          reminder_email: string | null
+          reminder_frequency: string
+          reminders_enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          available_for_goals?: number
+          id?: number
+          reminder_email?: string | null
+          reminder_frequency?: string
+          reminders_enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          available_for_goals?: number
+          id?: number
+          reminder_email?: string | null
+          reminder_frequency?: string
+          reminders_enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      school_products: {
+        Row: {
+          created_at: string
+          product_id: string
+          school_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          product_id: string
+          school_id: string
+        }
+        Update: {
+          created_at?: string
+          product_id?: string
+          school_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_products_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "school_products_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      school_uniform_requirements: {
+        Row: {
+          colour: string
+          created_at: string
+          id: string
+          school_id: string
+          specification: string | null
+          uniform_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          colour: string
+          created_at?: string
+          id?: string
+          school_id: string
+          specification?: string | null
+          uniform_type: string
+          updated_at?: string
+        }
+        Update: {
+          colour?: string
+          created_at?: string
+          id?: string
+          school_id?: string
+          specification?: string | null
+          uniform_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "school_uniform_requirements_school_id_fkey"
+            columns: ["school_id"]
+            isOneToOne: false
+            referencedRelation: "schools"
             referencedColumns: ["id"]
           },
         ]
