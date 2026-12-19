@@ -79,7 +79,6 @@ export default function RecordsGoals() {
       setTargets((t.data || []) as unknown as Target[]);
       if (s.data) setSettings(s.data as unknown as Settings);
       setEmailLogs((logs.data || []) as unknown as EmailLog[]);
-      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
     }
     setLoading(false);
   }, []);
