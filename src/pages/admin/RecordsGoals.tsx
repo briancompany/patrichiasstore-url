@@ -115,7 +115,7 @@ export default function RecordsGoals() {
 
   const yearlyComparison = useMemo(() => [compareYearOne, compareYearTwo].map(year => {
     const rows = records.filter(r => r.record_date.startsWith(year));
-    return { year, garments: rows.reduce((n,r)=>n+r.printing_record_items.reduce((s,i)=>s+i.quantity,0),0), charged: rows.reduce((n,r)=>n+totalFor(r),0), received: rows.reduce((n,r)=>n+receivedFor(r),0) };
+    return { year, garments: rows.reduce((n,r)=>n+r.printing_record_items.reduce((s,i)=>s+i.quantity,0),0), charged: rows.reduce((n,r)=>n+totalFor(r),0), received: records.reduce((n,r)=>n+r.printing_record_payments.filter(p=>p.paid_at.startsWith(year)).reduce((s,p)=>s+Number(p.amount),0),0) };
   }), [records, compareYearOne, compareYearTwo]);
 
   const chartData = useMemo(() => {
