@@ -234,7 +234,8 @@ export default function SchoolUniformPage() {
 
   const handleAddProductToCart = (product: Product) => {
     const option = selectedOptions[product.id];
-    const selected = product.sizes.find((size) => size.size === (option?.size || product.sizes[0]?.size));
+    const availableSizes = pricingChart[product.type]?.length ? pricingChart[product.type] : product.sizes;
+    const selected = availableSizes.find((size) => size.size === (option?.size || availableSizes[0]?.size));
     if (!selected) {
       toast.error('Price or sizes are not available for this item yet. Please contact the store.');
       return;
@@ -246,7 +247,7 @@ export default function SchoolUniformPage() {
       school: school?.name || 'General',
       type: product.type as CartItem['product']['type'],
       image: product.image_url || '',
-      sizes: product.sizes,
+      sizes: availableSizes,
       inStock: product.in_stock,
       description: product.description || undefined,
     };
