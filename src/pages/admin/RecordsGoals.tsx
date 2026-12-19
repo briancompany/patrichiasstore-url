@@ -22,7 +22,7 @@ type RecordRow = {
 type Goal = { id: string; title: string; notes: string | null; target_amount: number | null; target_year: number; target_month: number | null; deadline: string | null; status: string; completed_at: string | null };
 type Target = { id: string; period_type: string; metric: string; target_value: number; starts_on: string; ends_on: string; label: string | null };
 type Settings = { reminder_email: string | null; reminder_frequency: string; reminders_enabled: boolean; available_for_goals: number };
-type EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };\ntype EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };
+type EmailLog = { id: string; recipient_email: string; sent_at: string; summary: Record<string, number> };
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const cash = (n: number) => `KSh ${Math.round(n).toLocaleString("en-KE")}`;
@@ -36,7 +36,7 @@ export default function RecordsGoals() {
   const [targets, setTargets] = useState<Target[]>([]);
   const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
   const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState(today());\n  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);\n  const [customFrom, setCustomFrom] = useState("");\n  const [customTo, setCustomTo] = useState(today());
+  const [customTo, setCustomTo] = useState(today());
   const [settings, setSettings] = useState<Settings>({ reminder_email: "", reminder_frequency: "fortnightly", reminders_enabled: false, available_for_goals: 0 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -69,7 +69,7 @@ export default function RecordsGoals() {
       supabase.from("personal_goals" as any).select("*").order("target_year", { ascending: false }).order("deadline"),
       supabase.from("printing_targets" as any).select("*").order("starts_on", { ascending: false }),
       supabase.from("records_goals_settings" as any).select("*").eq("id", 1).maybeSingle(),
-      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),\n      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),
+      supabase.from("records_goals_email_logs" as any).select("*").order("sent_at", { ascending: false }).limit(20),
     ]);
     const error = r.error || g.error || t.error || s.error;
     if (error) toast.error(error.message || "Could not load records and goals");
@@ -78,7 +78,8 @@ export default function RecordsGoals() {
       setGoals((g.data || []) as unknown as Goal[]);
       setTargets((t.data || []) as unknown as Target[]);
       if (s.data) setSettings(s.data as unknown as Settings);
-      setEmailLogs((logs.data || []) as unknown as EmailLog[]);\n      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
+      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
+      setEmailLogs((logs.data || []) as unknown as EmailLog[]);
     }
     setLoading(false);
   }, []);
@@ -180,6 +181,7 @@ export default function RecordsGoals() {
   const saveTarget = async () => {
     const value = Number(targetValue);
     if (!value || value <= 0 || targetEnd < targetStart) { toast.error("Enter a valid target and date range"); return; }
+    if (targetPeriod !== "annual" && !targets.some(t => t.period_type === "annual" && t.starts_on <= targetStart && t.ends_on >= targetEnd)) { toast.error("Set the annual target for this date range first"); return; }
     const { error } = await supabase.from("printing_targets" as any).insert({ period_type: targetPeriod, metric: targetMetric, target_value: value, starts_on: targetStart, ends_on: targetEnd });
     if (error) toast.error(error.message); else { toast.success("Target saved. Previous targets are preserved."); setTargetValue(""); await refresh(); }
   };
