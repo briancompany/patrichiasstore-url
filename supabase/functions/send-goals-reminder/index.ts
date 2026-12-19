@@ -34,7 +34,15 @@ Deno.serve(async (req) => {
   const charged = rows.reduce((sum: number, r: any) => sum + (r.printing_record_items ?? []).reduce((n: number, i: any) => n + Number(i.quantity) * Number(i.unit_price), 0), 0);
   const received = rows.reduce((sum: number, r: any) => sum + (r.printing_record_payments ?? []).reduce((n: number, p: any) => n + Number(p.amount), 0), 0);
   const available = Number(settings.available_for_goals ?? 0);
-  const affordable = (goals ?? []).filter((g: any) => g.target_amount && Number(g.target_amount) <= available);
+  let remaining = available;
+  const affordable = (goals ?? []).filter((g: any) => g.target_amount && Number(g.target_amount) > 0)
+    .sort((a: any, b: any) => Number(a.target_amount) - Number(b.target_amount))
+    .filter((g: any) => {
+      const amount = Number(g.target_amount);
+      if (amount > remaining) return false;
+      remaining -= amount;
+      return true;
+    });
   const recommendations = affordable.length
     ? affordable.map((g: any) => `<li><strong>${esc(g.title)}</strong> — ${money(Number(g.target_amount))}: within your available-for-goals amount.</li>`).join("")
     : `<p>No saved goal is currently within the available-for-goals amount of <strong>${money(available)}</strong>. That is okay: keep building the amount rather than forcing a purchase. Update the available amount when your business commitments have been considered.</p>`;
