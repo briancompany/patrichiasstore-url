@@ -6,6 +6,11 @@
 --   anon_key          = your project's anon/publishable key
 --   goals_cron_secret = the exact same random value as GOALS_CRON_SECRET
 --
+-- Example Vault setup (replace both placeholders; run once):
+-- SELECT vault.create_secret('https://jkdxlbkckpwzmhdaoaoo.supabase.co', 'project_url');
+-- SELECT vault.create_secret('PASTE_YOUR_SUPABASE_ANON_KEY', 'anon_key');
+-- SELECT vault.create_secret('PASTE_THE_SAME_GOALS_CRON_SECRET', 'goals_cron_secret');
+-- Then uncomment and run those three statements.
 -- Do not put the service-role key in Vault for this job. The function uses its
 -- own service-role environment variable internally and the custom header protects the scheduler.
 
