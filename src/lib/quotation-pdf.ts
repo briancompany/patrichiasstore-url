@@ -194,7 +194,7 @@ export async function buildQuotationPDF(q: QuotationPDFData): Promise<Blob> {
       ['Tax details', r.tax_details || '—'],
       ['RFQ disclaimer', r.disclaimer || '—'],
     ];
-    const detailStart = (doc.lastAutoTable?.finalY ?? y + 100) + 18;
+    const detailStart = ((doc as typeof doc & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y + 100) + 18;
     autoTable(doc, {
       startY: detailStart,
       head: [['RFQ SPECIFICATIONS & COMMERCIAL TERMS', 'DETAILS']],
