@@ -64,6 +64,13 @@
       "when": 1796294385825,
       "tag": "0008_bind_quotation_file_reads_to_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797749263322,
+      "tag": "0009_secure_goals_reminder_vault_sync",
+      "breakpoints": true
     }
   ]
 }

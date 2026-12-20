@@ -2110,6 +2110,14 @@ export type Database = {
         Args: { _product_id: string; _quantity: number }
         Returns: number
       }
+      sync_goals_reminder_vault: {
+        Args: {
+          p_anon_key: string
+          p_goals_cron_secret: string
+          p_project_url: string
+        }
+        Returns: boolean
+      }
       upsert_order_contact_email: {
         Args: {
           _customer_email: string
