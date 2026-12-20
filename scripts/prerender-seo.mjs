@@ -75,7 +75,7 @@ function storeInfo(productName = "") {
 function card(p, schoolName) {
   const prices = sizes(p.sizes).map((x) => Number(x.price)).filter(Number.isFinite);
   const price = prices.length ? "<p>From KES " + cash(Math.min(...prices)) + "</p>" : "";
-  return '<article><a href="/shop/product/' + encodeURIComponent(p.id) + '">' +
+  return '<article><a href="/shop/product/' + productSlug(p) + '">' +
     (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" width="320" height="320" loading="lazy" />' : "") +
     "<h2>" + esc((schoolName ? schoolName + " " : "") + p.name) + "</h2></a><p>" + esc(p.type || "School uniform") +
     "</p>" + price + "<p>" + (p.in_stock ? "Listed as in stock" : "Currently out of stock — contact us to confirm availability") + "</p></article>";
@@ -199,7 +199,7 @@ for (const p of products) {
   const primaryId = primaryProductByFingerprint.get(fingerprint);
   const isExactDuplicate = primaryId !== p.id;
   const indexable = richProduct(p) && !isExactDuplicate;
-  const canonicalUrl = isExactDuplicate ? SITE + "/shop/product/" + encodeURIComponent(primaryId) : url;
+  const canonicalUrl = isExactDuplicate ? SITE + "/shop/product/" + productSlug(productById.get(primaryId) || p) : url;
   const productHtml = render(template, {
     title, description, url, canonicalUrl, body, schema, image: p.image_url, type: "product",
     robots: indexable || isExactDuplicate ? "index, follow, max-image-preview:large" : "noindex, follow"
@@ -217,7 +217,7 @@ for (const p of products) {
 const schoolBody = '<main><h1>School Uniforms in Nairobi and Kenya</h1><p>Browse school uniform pages by school name. Patrichia Kavingo Uniform Store is at Uhuru Market, Store F47, Jogoo Road, Nairobi.</p><ul>' +
   schoolLinks.join("") + "</ul>" + storeInfo() + "</main>";
 const productBody = '<main><h1>Shop School Uniforms</h1><p>Browse school uniforms, tracksuits, shirts, trousers, skirts and accessories.</p><ul>' +
-  products.map((p) => '<li><a href="/shop/product/' + encodeURIComponent(p.id) + '">' + esc(p.name) +
+  products.map((p) => '<li><a href="/shop/product/' + productSlug(p) + '">' + esc(p.name) +
     (p.school_id && schoolById.has(p.school_id) ? " — " + esc(schoolById.get(p.school_id).name) : "") + "</a></li>").join("") +
   "</ul>" + storeInfo() + "</main>";
 await writePage("uniform-shop", render(template, { title: "School Uniforms for Kenyan Schools | Patrichia Kavingo Store",
