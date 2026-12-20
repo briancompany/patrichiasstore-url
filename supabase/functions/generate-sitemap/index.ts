@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
       });
 
     const productUrls = products.map((p) => ({
-      loc: `${SITE_URL}/shop/product/${slugify(p.type || "uniform")}-${p.id.slice(0, 8)}`,
+      loc: `${SITE_URL}/shop/product/${slugify(p.type || "uniform")}-${p.id}`,
       priority: "0.7",
       changefreq: "weekly",
       lastmod: p.updated_at ? p.updated_at.split("T")[0] : undefined,
