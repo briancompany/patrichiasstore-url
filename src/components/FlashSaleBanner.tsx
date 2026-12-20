@@ -13,6 +13,7 @@ import {
   type FlashSale,
 } from '@/lib/flash-sales';
 import { FlashCountdown } from '@/components/FlashCountdown';
+import { productUrlSlug } from '@/lib/product-url';
 
 interface FlashProduct {
   id: string;
@@ -104,7 +105,7 @@ export function FlashSaleBanner({ compact = false }: { compact?: boolean }) {
             return (
               <Link
                 key={sale.flash_sale_id}
-                to={`/shop/product/${sale.product_id}`}
+                to={product ? `/shop/product/${productUrlSlug(product)}` : `/shop/product/${sale.product_id}`}
                 className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-shadow hover:shadow-md"
               >
                 <div className="relative aspect-square bg-muted">
