@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Product } from '@/types/product';
+import { productUrlSlug } from '@/lib/product-url';
 import { Button } from '@/components/ui/button';
 import { Minus, Plus, ShoppingCart, Zap, Ruler } from 'lucide-react';
 import { ProductReviews } from '@/components/ProductReviews';
@@ -125,7 +126,7 @@ export function ProductCard({ product, onAddToCart, sale }: ProductCardProps) {
         <div>
           <h3 className="font-semibold text-lg text-foreground">
             <Link
-              to={`/shop/product/${product.id}`}
+              to={`/shop/product/${productUrlSlug(product)}`}
               className="hover:underline focus-visible:underline"
             >
               {product.name}
@@ -270,7 +271,7 @@ export function ProductCard({ product, onAddToCart, sale }: ProductCardProps) {
         {/* Enquire about this item */}
         <ProductEnquiryButtons
           productName={product.name}
-          productUrl={`${window.location.origin}/shop/product/${product.id}`}
+          productUrl={`${window.location.origin}/shop/product/${productUrlSlug(product)}`}
           size={selectedSize?.size}
         />
 
