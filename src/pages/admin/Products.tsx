@@ -122,12 +122,27 @@ export default function AdminProducts() {
       });
       setProducts(mapped);
     } catch (error) {
+      const formatErrorValue = (value: unknown): string => {
+        if (typeof value === 'string') return value;
+        if (value == null) return '';
+        if (value instanceof Error) return value.message;
+        try {
+          return JSON.stringify(value);
+        } catch {
+          return Object.prototype.toString.call(value);
+        }
+      };
       const details = error && typeof error === 'object'
-        ? error as { message?: string; details?: string; hint?: string; code?: string }
+        ? error as Record<string, unknown>
         : null;
       const message = details
-        ? [details.message, details.details, details.hint, details.code ? `Code: ${details.code}` : null].filter(Boolean).join(' — ') || JSON.stringify(error)
-        : error instanceof Error ? error.message : String(error);
+        ? [
+            formatErrorValue(details.message),
+            formatErrorValue(details.details),
+            formatErrorValue(details.hint),
+            details.code ? `Code: ${formatErrorValue(details.code)}` : '',
+          ].filter(Boolean).join(' — ') || formatErrorValue(error) || 'Unknown product loading error'
+        : formatErrorValue(error) || 'Unknown product loading error';
       setFetchError(message);
       toast.error(`Could not load products: ${message}`);
       console.error('Admin product inventory fetch failed:', error);
