@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Loader2, ArrowLeft, ShoppingCart } from 'lucide-react';
 import { ShopPriceChart } from '@/components/ShopPriceChart';
 import { slugify } from '@/lib/slug';
+import { productUrlSlug } from '@/lib/product-url';
 import { FlashCountdown } from '@/components/FlashCountdown';
 import { flashDiscount, flashSoldPercent, useFlashSales } from '@/lib/flash-sales';
 import { Progress } from '@/components/ui/progress';
@@ -38,7 +39,7 @@ interface Product {
 }
 
 export default function ProductPage() {
-  const { productId } = useParams<{ productId: string }>();
+  const { productId: productSlug } = useParams<{ productId: string }>();
   const navigate = useNavigate();
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -49,37 +50,52 @@ export default function ProductPage() {
 
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
-      if (!productId) return;
+      if (!productSlug) return;
       setIsLoading(true);
+      setNotFound(false);
 
-      const { data, error } = await supabase
-        .from('products')
-        .select('*, schools(id, name, logo_url)')
-        .eq('id', productId)
-        .single();
+      // Keep old UUID links working, while resolving new readable product URLs.
+      const isLegacyId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productSlug);
+      let data: any = null;
+      if (isLegacyId) {
+        const result = await supabase.from('products').select('id, name, type, description, image_url, sizes, in_stock, school_id').eq('id', productSlug).maybeSingle();
+        data = result.data;
+      } else {
+        // The readable slug ends with the unchanged UUID, allowing an exact indexed lookup.
+        const idMatch = productSlug.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+        if (idMatch) {
+          const result = await supabase.from('products').select('id, name, type, description, image_url, sizes, in_stock, school_id').eq('id', idMatch[1]).maybeSingle();
+          if (!result.error && result.data && productUrlSlug(result.data) === productSlug) data = result.data;
+        }
+      }
 
-      if (error || !data) {
-        setNotFound(true);
-        setIsLoading(false);
+      if (!data) {
+        if (!cancelled) { setNotFound(true); setIsLoading(false); }
         return;
       }
 
-      const p: Product = {
-        ...data,
-        sizes: (data.sizes as unknown as ProductSize[]) || [],
-      };
+      // Fetch school details separately; a relationship lookup must not hide a valid product.
+      let school: Product['schools'] = null;
+      if (data.school_id) {
+        const schoolResult = await supabase.from('schools').select('id, name, logo_url').eq('id', data.school_id).maybeSingle();
+        school = schoolResult.data || null;
+      }
+      if (cancelled) return;
 
+      const p: Product = { ...data, schools: school, sizes: (data.sizes as unknown as ProductSize[]) || [] };
       setProduct(p);
       setIsLoading(false);
+      if (isLegacyId) navigate(`/shop/product/${productUrlSlug(p)}`, { replace: true });
     };
-
-    load();
-  }, [productId]);
+    void load();
+    return () => { cancelled = true; };
+  }, [productSlug, navigate]);
 
   useEffect(() => {
-    if (!product || !productId) return;
-    trackVisitorEvent('product_viewed', { productId, school: product.schools?.name, meta: { name: product.name } });
+    if (!product || !productSlug) return;
+    trackVisitorEvent('product_viewed', { productId: product.id, school: product.schools?.name, meta: { name: product.name } });
 
     const schoolName = product.schools?.name;
     const title = schoolName
@@ -94,7 +110,7 @@ export default function ProductPage() {
       ? `Buy ${schoolName} ${product.name} at Uhuru Market, Jogoo Road Nairobi. ${lowestPrice ? `From KES ${lowestPrice}. ` : ''}Available in-store at Patrichia Kavingo Store F47. Call +254 726 075 180.`
       : `Buy ${product.name} school uniform in Nairobi at Uhuru Market. ${lowestPrice ? `From KES ${lowestPrice}. ` : ''}Patrichia Kavingo Store F47, Jogoo Road. Call +254 726 075 180.`;
 
-    const canonicalUrl = `${window.location.origin}/shop/product/${productId}`;
+    const canonicalUrl = `${window.location.origin}/shop/product/${productUrlSlug(product)}`;
 
     document.title = title;
 
@@ -182,7 +198,7 @@ export default function ProductPage() {
         if (alternateLink?.href === canonicalUrl) alternateLink.href = `${window.location.origin}/`;
       }
     };
-  }, [product, productId]);
+  }, [product, productSlug]);
 
   const handleOrder = () => {
     if (!product) return;
@@ -363,7 +379,7 @@ export default function ProductPage() {
 
                 <ProductEnquiryButtons
                   productName={product.name}
-                  productUrl={`${window.location.origin}/shop/product/${product.id}`}
+                  productUrl={`${window.location.origin}/shop/product/${productUrlSlug(product)}`}
                   size={selectedSize || null}
                   className="flex-col sm:flex-row"
                 />

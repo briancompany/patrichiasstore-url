@@ -13,6 +13,7 @@ const DIST = path.resolve("dist");
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const slug = (v) => v.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-");
+const productSlug = (p) => slug(String(p.type || "uniform")) + "-" + String(p.id);
 const sizes = (v) => { if (Array.isArray(v)) return v; try { const x = JSON.parse(v || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
 const cash = (v) => Number(v).toLocaleString("en-KE");
 
@@ -74,7 +75,7 @@ function storeInfo(productName = "") {
 function card(p, schoolName) {
   const prices = sizes(p.sizes).map((x) => Number(x.price)).filter(Number.isFinite);
   const price = prices.length ? "<p>From KES " + cash(Math.min(...prices)) + "</p>" : "";
-  return '<article><a href="/shop/product/' + encodeURIComponent(p.id) + '">' +
+  return '<article><a href="/shop/product/' + productSlug(p) + '">' +
     (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" width="320" height="320" loading="lazy" />' : "") +
     "<h2>" + esc((schoolName ? schoolName + " " : "") + p.name) + "</h2></a><p>" + esc(p.type || "School uniform") +
     "</p>" + price + "<p>" + (p.in_stock ? "Listed as in stock" : "Currently out of stock — contact us to confirm availability") + "</p></article>";
@@ -175,7 +176,7 @@ for (const p of products) {
   const title = (schoolName ? schoolName + " " : "") + p.name + " | School Uniform | Patrichia Kavingo Store";
   const description = "Buy " + (schoolName ? schoolName + " " : "") + p.name + " in Nairobi from Patrichia Kavingo Store, Uhuru Market Store F47, Jogoo Road." +
     (lowest !== null ? " From KES " + cash(lowest) + "." : "") + " Call +254 726 075 180 for sizes and availability.";
-  const url = SITE + "/shop/product/" + encodeURIComponent(p.id);
+  const url = SITE + "/shop/product/" + productSlug(p);
   const sizeList = sizes(p.sizes);
   const sizeMarkup = sizeList.length ? "<h2>Available sizes and prices</h2><ul>" +
     sizeList.map((x) => "<li>" + esc(x.size) + " — KES " + cash(x.price) + "</li>").join("") + "</ul>" : "";
@@ -198,11 +199,14 @@ for (const p of products) {
   const primaryId = primaryProductByFingerprint.get(fingerprint);
   const isExactDuplicate = primaryId !== p.id;
   const indexable = richProduct(p) && !isExactDuplicate;
-  const canonicalUrl = isExactDuplicate ? SITE + "/shop/product/" + encodeURIComponent(primaryId) : url;
-  await writePage("shop/product/" + p.id, render(template, {
+  const canonicalUrl = isExactDuplicate ? SITE + "/shop/product/" + productSlug(productById.get(primaryId) || p) : url;
+  const productHtml = render(template, {
     title, description, url, canonicalUrl, body, schema, image: p.image_url, type: "product",
     robots: indexable || isExactDuplicate ? "index, follow, max-image-preview:large" : "noindex, follow"
-  }));
+  });
+  await writePage("shop/product/" + productSlug(p), productHtml);
+  // Keep existing UUID URLs available while the readable URL becomes canonical.
+  await writePage("shop/product/" + p.id, productHtml);
   if (isExactDuplicate) duplicateProductCount++;
   if (indexable) {
     indexableProductCount++;
@@ -213,7 +217,7 @@ for (const p of products) {
 const schoolBody = '<main><h1>School Uniforms in Nairobi and Kenya</h1><p>Browse school uniform pages by school name. Patrichia Kavingo Uniform Store is at Uhuru Market, Store F47, Jogoo Road, Nairobi.</p><ul>' +
   schoolLinks.join("") + "</ul>" + storeInfo() + "</main>";
 const productBody = '<main><h1>Shop School Uniforms</h1><p>Browse school uniforms, tracksuits, shirts, trousers, skirts and accessories.</p><ul>' +
-  products.map((p) => '<li><a href="/shop/product/' + encodeURIComponent(p.id) + '">' + esc(p.name) +
+  products.map((p) => '<li><a href="/shop/product/' + productSlug(p) + '">' + esc(p.name) +
     (p.school_id && schoolById.has(p.school_id) ? " — " + esc(schoolById.get(p.school_id).name) : "") + "</a></li>").join("") +
   "</ul>" + storeInfo() + "</main>";
 await writePage("uniform-shop", render(template, { title: "School Uniforms for Kenyan Schools | Patrichia Kavingo Store",
