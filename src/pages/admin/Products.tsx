@@ -122,7 +122,12 @@ export default function AdminProducts() {
       });
       setProducts(mapped);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const details = error && typeof error === 'object'
+        ? error as { message?: string; details?: string; hint?: string; code?: string }
+        : null;
+      const message = details
+        ? [details.message, details.details, details.hint, details.code ? `Code: ${details.code}` : null].filter(Boolean).join(' — ') || JSON.stringify(error)
+        : error instanceof Error ? error.message : String(error);
       setFetchError(message);
       toast.error(`Could not load products: ${message}`);
       console.error('Admin product inventory fetch failed:', error);
