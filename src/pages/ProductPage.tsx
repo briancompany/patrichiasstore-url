@@ -63,7 +63,10 @@ export default function ProductPage() {
         const result = await supabase.from('products').select('*').eq('id', productSlug).maybeSingle();
         data = result.data;
       } else {
-        const result = await supabase.from('products').select('*').range(0, 999);
+        // Resolve by the UUID prefix embedded in the readable slug. This scales
+        // beyond Supabase's default row limit as the product catalogue grows.
+        const idPrefix = productSlug.slice(-8);
+        const result = await supabase.from('products').select('*').ilike('id', `${idPrefix}%`);
         if (!result.error && result.data) data = result.data.find((item) => productUrlSlug(item) === productSlug) || null;
       }
 
