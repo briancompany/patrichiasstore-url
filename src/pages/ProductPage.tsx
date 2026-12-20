@@ -60,13 +60,13 @@ export default function ProductPage() {
       const isLegacyId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productSlug);
       let data: any = null;
       if (isLegacyId) {
-        const result = await supabase.from('products').select('*').eq('id', productSlug).maybeSingle();
+        const result = await supabase.from('products').select('id, name, type, description, image_url, sizes, in_stock, school_id').eq('id', productSlug).maybeSingle();
         data = result.data;
       } else {
         // The readable slug ends with the unchanged UUID, allowing an exact indexed lookup.
         const idMatch = productSlug.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
         if (idMatch) {
-          const result = await supabase.from('products').select('*').eq('id', idMatch[1]).maybeSingle();
+          const result = await supabase.from('products').select('id, name, type, description, image_url, sizes, in_stock, school_id').eq('id', idMatch[1]).maybeSingle();
           if (!result.error && result.data && productUrlSlug(result.data) === productSlug) data = result.data;
         }
       }
