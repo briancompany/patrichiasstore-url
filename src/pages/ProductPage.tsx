@@ -90,7 +90,7 @@ export default function ProductPage() {
   }, [productSlug, navigate]);
 
   useEffect(() => {
-    if (!product || !productId) return;
+    if (!product || !productSlug) return;
     trackVisitorEvent('product_viewed', { productId: product.id, school: product.schools?.name, meta: { name: product.name } });
 
     const schoolName = product.schools?.name;
@@ -375,7 +375,7 @@ export default function ProductPage() {
 
                 <ProductEnquiryButtons
                   productName={product.name}
-                  productUrl={`${window.location.origin}/shop/product/${product.id}`}
+                  productUrl={`${window.location.origin}/shop/product/${productUrlSlug(product)}`}
                   size={selectedSize || null}
                   className="flex-col sm:flex-row"
                 />
