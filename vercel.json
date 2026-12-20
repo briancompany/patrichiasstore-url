@@ -1,6 +1,11 @@
 {
   "redirects": [
     {
+      "source": "/uniform-shop/school/-brightlight-school",
+      "destination": "/uniform-shop/school/brightlight-school",
+      "permanent": true
+    },
+    {
       "source": "/uniform-shop/school/-hillcrest-international-school",
       "destination": "/uniform-shop/school/hillcrest-international-school",
       "permanent": true
