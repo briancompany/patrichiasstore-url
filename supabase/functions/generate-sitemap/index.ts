@@ -47,11 +47,11 @@ Deno.serve(async (req) => {
     // Read products in pages so every product is included even if the catalogue grows
     // beyond Supabase's default row limit. No stock filter is applied: out-of-stock
     // products remain useful landing pages and can show restocking information.
-    const products: Array<{ id: string; updated_at?: string | null }> = [];
+    const products: Array<{ id: string; type: string; updated_at?: string | null }> = [];
     for (let from = 0; ; from += PRODUCT_PAGE_SIZE) {
       const { data: page, error: productsError } = await supabase
         .from("products")
-        .select("id, updated_at")
+        .select("id, type, updated_at")
         .order("id", { ascending: true })
         .range(from, from + PRODUCT_PAGE_SIZE - 1);
 
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
       });
 
     const productUrls = products.map((p) => ({
-      loc: `${SITE_URL}/shop/product/${encodeURIComponent(p.id)}`,
+      loc: `${SITE_URL}/shop/product/${slugify(p.type || "uniform")}-${p.id.slice(0, 8)}`,
       priority: "0.7",
       changefreq: "weekly",
       lastmod: p.updated_at ? p.updated_at.split("T")[0] : undefined,
