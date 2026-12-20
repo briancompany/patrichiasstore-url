@@ -68,7 +68,7 @@ export default function SchoolUniformPage() {
       }
 
       // Accept legacy numbered URLs, then replace them with the clean school slug.
-      const unnumberedLegacySlug = (schoolSlug || '').replace(/^\d+-/, '');
+      const unnumberedLegacySlug = (schoolSlug || '').replace(/^\d+-/, '').replace(/^-+/, '');
       const validSchools = schools.filter((s) =>
         !/^(?:#+|\*+|\d+\.)\s*/.test(String(s.name || '').trim())
       );
