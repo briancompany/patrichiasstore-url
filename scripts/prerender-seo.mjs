@@ -13,7 +13,7 @@ const DIST = path.resolve("dist");
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const slug = (v) => v.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-");
-const productSlug = (p) => slug(String(p.type || "uniform")) + "-" + String(p.id).slice(0, 8);
+const productSlug = (p) => slug(String(p.type || "uniform")) + "-" + String(p.id);
 const sizes = (v) => { if (Array.isArray(v)) return v; try { const x = JSON.parse(v || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
 const cash = (v) => Number(v).toLocaleString("en-KE");
 
