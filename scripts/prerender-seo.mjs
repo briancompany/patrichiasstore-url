@@ -13,6 +13,7 @@ const DIST = path.resolve("dist");
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const slug = (v) => v.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-");
+const productSlug = (p) => slug(String(p.type || "uniform") + "-" + String(p.name || "product")) + "-" + String(p.id).slice(0, 8);
 const sizes = (v) => { if (Array.isArray(v)) return v; try { const x = JSON.parse(v || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
 const cash = (v) => Number(v).toLocaleString("en-KE");
 
@@ -175,7 +176,7 @@ for (const p of products) {
   const title = (schoolName ? schoolName + " " : "") + p.name + " | School Uniform | Patrichia Kavingo Store";
   const description = "Buy " + (schoolName ? schoolName + " " : "") + p.name + " in Nairobi from Patrichia Kavingo Store, Uhuru Market Store F47, Jogoo Road." +
     (lowest !== null ? " From KES " + cash(lowest) + "." : "") + " Call +254 726 075 180 for sizes and availability.";
-  const url = SITE + "/shop/product/" + encodeURIComponent(p.id);
+  const url = SITE + "/shop/product/" + productSlug(p);
   const sizeList = sizes(p.sizes);
   const sizeMarkup = sizeList.length ? "<h2>Available sizes and prices</h2><ul>" +
     sizeList.map((x) => "<li>" + esc(x.size) + " — KES " + cash(x.price) + "</li>").join("") + "</ul>" : "";
@@ -199,10 +200,13 @@ for (const p of products) {
   const isExactDuplicate = primaryId !== p.id;
   const indexable = richProduct(p) && !isExactDuplicate;
   const canonicalUrl = isExactDuplicate ? SITE + "/shop/product/" + encodeURIComponent(primaryId) : url;
-  await writePage("shop/product/" + p.id, render(template, {
+  const productHtml = render(template, {
     title, description, url, canonicalUrl, body, schema, image: p.image_url, type: "product",
     robots: indexable || isExactDuplicate ? "index, follow, max-image-preview:large" : "noindex, follow"
-  }));
+  });
+  await writePage("shop/product/" + productSlug(p), productHtml);
+  // Keep existing UUID URLs available while the readable URL becomes canonical.
+  await writePage("shop/product/" + p.id, productHtml);
   if (isExactDuplicate) duplicateProductCount++;
   if (indexable) {
     indexableProductCount++;
