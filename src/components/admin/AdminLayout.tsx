@@ -23,6 +23,8 @@ import {
   Megaphone,
   BellRing,
   Printer,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import storeLogo from '@/assets/logo-with-patrichia-256.png';
 import { supabase } from '@/integrations/supabase/client';
@@ -56,6 +58,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const navigate = useNavigate();
   const { signOut, profile, isAdmin, isLoading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [specialOrderCount, setSpecialOrderCount] = useState(0);
 
   useEffect(() => {
@@ -137,15 +140,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 h-[100dvh] max-h-[100dvh] w-64 flex flex-col overflow-hidden bg-primary text-primary-foreground border-r border-primary/30 z-50 shadow-2xl transform transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 h-[100dvh] max-h-[100dvh] w-64 ${sidebarCollapsed ? 'lg:w-20' : 'lg:w-64'} flex flex-col overflow-hidden bg-primary text-primary-foreground border-r border-primary/30 z-50 shadow-2xl transform transition-all duration-200 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="shrink-0 p-5 border-b border-primary-foreground/15">
-          <Link to="/admin/dashboard" className="flex items-center gap-2">
-            <img src={storeLogo} alt="Patrichia's Store" className="h-8 w-8 object-contain" />
-            <span className="font-bold text-xl">Patrichia's</span>
+        <div className={`shrink-0 p-4 border-b border-primary-foreground/15 flex items-center ${sidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
+          <Link to="/admin/dashboard" className="flex items-center gap-2 min-w-0">
+            <img src={storeLogo} alt="Patrichia's Store" className="h-8 w-8 object-contain shrink-0" />
+            <span className={`${sidebarCollapsed ? 'lg:hidden' : ''} font-bold text-xl`}>Patrichia's</span>
           </Link>
+          <Button type="button" variant="ghost" size="icon" className="hidden lg:inline-flex shrink-0 text-primary-foreground hover:bg-primary-foreground/10" aria-label={sidebarCollapsed ? 'Expand admin navigation' : 'Collapse admin navigation'} title={sidebarCollapsed ? 'Expand menu' : 'Collapse menu'} onClick={() => setSidebarCollapsed((v) => !v)}>
+            {sidebarCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+          </Button>
         </div>
 
         <nav aria-label="Admin navigation" className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-6 space-y-1.5 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.35)_transparent]">
@@ -153,15 +159,16 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <Link
               key={item.path}
               to={item.path}
+              title={sidebarCollapsed ? item.name : undefined}
               onClick={() => setSidebarOpen(false)}
-              className={`flex min-h-12 items-center gap-3 px-3 py-3 rounded-lg transition-colors ${
+              className={`flex min-h-12 items-center gap-3 px-3 py-3 rounded-lg transition-colors ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''} ${
                 location.pathname === item.path
                   ? 'bg-accent text-primary shadow-md'
                   : 'text-primary-foreground/75 hover:bg-primary-foreground/10 hover:text-primary-foreground'
               }`}
             >
               <item.icon className="h-5 w-5" />
-              <span className="flex-1">{item.name}</span>
+              <span className={`flex-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>{item.name}</span>
               {item.path === '/admin/orders' && specialOrderCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground" aria-label={`${specialOrderCount} active special orders`}>
                   <BellRing className="h-3.5 w-3.5" />{specialOrderCount}
@@ -172,15 +179,15 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </nav>
 
         <div className="shrink-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-primary-foreground/15 bg-primary">
-          <div className="mb-3 px-3">
+          <div className={`mb-3 px-3 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
             <p className="text-sm font-medium text-primary-foreground">{profile?.full_name || profile?.email}</p>
             <p className="text-xs text-primary-foreground/60">Administrator</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="default" size="sm" asChild className="flex-1 border border-accent bg-accent text-accent-foreground font-semibold shadow-md hover:bg-accent/90 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-primary">
+            <Button variant="default" size="sm" asChild className={`${sidebarCollapsed ? "lg:hidden" : ""} flex-1 border border-accent bg-accent text-accent-foreground font-semibold shadow-md hover:bg-accent/90 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-primary">
               <Link to="/">View Store</Link>
             </Button>
-            <Button variant="ghost" size="icon" onClick={handleSignOut}>
+            <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={handleSignOut}>
               <LogOut className="h-4 w-4" />
             </Button>
           </div>
@@ -196,7 +203,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       )}
 
       {/* Main content */}
-      <main className="admin-workspace lg:ml-64 pt-16 lg:pt-0 min-h-screen">
+      <main className={`admin-workspace ${sidebarCollapsed ? "lg:ml-20" : "lg:ml-64"} pt-16 lg:pt-0 min-h-screen transition-[margin] duration-200`}>
         <div className="admin-content p-4 pt-20 sm:p-6 lg:p-8">{children}</div>
       </main>
     </div>
