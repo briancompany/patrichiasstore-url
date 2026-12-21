@@ -2127,6 +2127,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      visitor_call_clicks: {
+        Args: { _from: string; _to: string }
+        Returns: number
+      }
       visitor_clickmap: {
         Args: { _from: string; _page: string; _to: string }
         Returns: {

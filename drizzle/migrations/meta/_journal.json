@@ -71,6 +71,13 @@
       "when": 1797749263322,
       "tag": "0009_secure_goals_reminder_vault_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797837857629,
+      "tag": "0010_fix_goals_reminder_vault_url_validation",
+      "breakpoints": true
     }
   ]
 }
