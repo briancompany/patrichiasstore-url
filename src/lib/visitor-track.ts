@@ -203,8 +203,10 @@ export function initVisitorTracking(): void {
     if (isInternal()) return;
     const target = e.target as HTMLElement | null;
     const el = target?.closest?.("a, button, [role='button'], input, label, select");
-    const waLink = (target?.closest?.("a") as HTMLAnchorElement | null)?.href?.includes("wa.me");
-    if (waLink) track("whatsapp_click");
+    const link = target?.closest?.("a") as HTMLAnchorElement | null;
+    const href = link?.href ?? "";
+    if (href.includes("wa.me")) track("whatsapp_click");
+    if (href.startsWith("tel:")) track("call_click");
     if (!el) return;
 
     const doc = document.documentElement;

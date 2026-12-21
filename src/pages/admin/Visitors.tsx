@@ -33,6 +33,7 @@ const EVENT_LABELS: Record<string, string> = {
   chatbot_opened: 'Chat opened',
   chatbot_message_sent: 'Chat message',
   whatsapp_click: 'WhatsApp click',
+  call_click: 'Call click',
   click: 'Click',
   time_on_page: 'Time on page',
 };
@@ -42,6 +43,7 @@ const EVENT_STYLES: Record<string, string> = {
   add_to_cart: 'text-primary border-primary/30 bg-primary/5',
   checkout_started: 'text-primary border-primary/20',
   whatsapp_click: 'text-foreground border-border',
+  call_click: 'text-foreground border-border',
   click: 'text-muted-foreground border-border',
 };
 
@@ -97,6 +99,16 @@ export default function Visitors() {
       const { data, error } = await supabase.rpc('visitor_summary', { _from, _to });
       if (error) throw error;
       return (data ?? {}) as Summary;
+    },
+    refetchInterval: autoRefresh ? 15000 : false,
+  });
+
+  const callClicksQ = useQuery({
+    queryKey: ['visitors-call-clicks', range],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('visitor_call_clicks', { _from, _to });
+      if (error) throw error;
+      return Number(data ?? 0);
     },
     refetchInterval: autoRefresh ? 15000 : false,
   });
@@ -171,7 +183,7 @@ export default function Visitors() {
 
   const liveCount = feedQ.data?.filter((f) => Date.now() - new Date(f.created_at).getTime() < 5 * 60000).length ?? 0;
 
-  const analyticsError = [summaryQ.error, feedQ.error, listQ.error, pagesQ.error, clickMapQ.error, timelineQ.error]
+  const analyticsError = [summaryQ.error, callClicksQ.error, feedQ.error, listQ.error, pagesQ.error, clickMapQ.error, timelineQ.error]
     .find((error) => error instanceof Error);
 
   const stats = [
@@ -179,7 +191,8 @@ export default function Visitors() {
     { icon: Radio, label: 'Live now', value: s.live_now ?? 0, sub: `${liveCount} active in feed` },
     { icon: Eye, label: 'Page views', value: s.pageviews ?? 0, sub: `${s.today ?? 0} today · ${s.week ?? 0} this week` },
     { icon: ShoppingCart, label: 'Conversion', value: `${s.conversion ?? 0}%`, sub: `${s.abandoned ?? 0} abandoned carts` },
-    { icon: Phone, label: 'WhatsApp clicks', value: s.whatsapp_clicks ?? 0, sub: 'tap-to-chat interest' },
+    { icon: MessageSquare, label: 'WhatsApp clicks', value: s.whatsapp_clicks ?? 0, sub: 'tap-to-chat interest' },
+    { icon: Phone, label: 'Call clicks', value: callClicksQ.data ?? 0, sub: 'tap-to-call interest' },
     { icon: MessageSquare, label: 'Chatbot', value: s.chatbot_messages ?? 0, sub: `${s.chatbot_opened ?? 0} chats opened` },
   ];
 
