@@ -191,6 +191,8 @@ export default function Visitors() {
     { icon: Radio, label: 'Live now', value: s.live_now ?? 0, sub: `${liveCount} active in feed` },
     { icon: Eye, label: 'Page views', value: s.pageviews ?? 0, sub: `${s.today ?? 0} today · ${s.week ?? 0} this week` },
     { icon: ShoppingCart, label: 'Conversion', value: `${s.conversion ?? 0}%`, sub: `${s.abandoned ?? 0} abandoned carts` },
+    { icon: MessageSquare, label: 'WhatsApp clicks', value: s.whatsapp_clicks ?? 0, sub: 'tap-to-chat interest' },
+    { icon: Phone, label: 'Call clicks', value: callClicksQ.data ?? 0, sub: 'tap-to-call interest' },
     { icon: MessageSquare, label: 'Chatbot', value: s.chatbot_messages ?? 0, sub: `${s.chatbot_opened ?? 0} chats opened` },
   ];
 
@@ -238,9 +240,9 @@ export default function Visitors() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2 md:gap-3 mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 md:gap-3 mb-4">
           {summaryQ.isLoading
-            ? Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)
+            ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)
             : stats.map((st) => (
               <Card key={st.label} className="border-border">
                 <CardContent className="p-3">
@@ -371,33 +373,6 @@ export default function Visitors() {
               </Card>
             </div>
 
-            {/* Store contact actions — keep WhatsApp and Call together inside the overview heatmap section */}
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2"><Phone className="h-4 w-4 text-primary" />STORE CONTACT ACTIONS</CardTitle>
-                <CardDescription>How many visitors tapped the WhatsApp or phone contact options</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-md border border-border p-3 flex items-center gap-3">
-                    <MessageSquare className="h-5 w-5 text-primary shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">WhatsApp clicks</div>
-                      <div className="text-xl font-bold text-foreground">{s.whatsapp_clicks ?? 0}</div>
-                      <div className="text-[10px] text-muted-foreground">Tap-to-chat interest</div>
-                    </div>
-                  </div>
-                  <div className="rounded-md border border-border p-3 flex items-center gap-3">
-                    <Phone className="h-5 w-5 text-primary shrink-0" />
-                    <div className="min-w-0">
-                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Call clicks</div>
-                      <div className="text-xl font-bold text-foreground">{callClicksQ.data ?? 0}</div>
-                      <div className="text-[10px] text-muted-foreground">Tap-to-call interest</div>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
           </TabsContent>
 
           {/* ================= LIVE FEED ================= */}
