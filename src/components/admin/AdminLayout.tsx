@@ -184,7 +184,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <p className="text-xs text-primary-foreground/60">Administrator</p>
           </div>
           <div className="flex gap-2">
-            <Button variant="default" size="sm" asChild className={`${sidebarCollapsed ? "lg:hidden" : ""} flex-1 border border-accent bg-accent text-accent-foreground font-semibold shadow-md hover:bg-accent/90 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-primary">
+            <Button variant="default" size="sm" asChild className={`${sidebarCollapsed ? "lg:hidden" : ""} flex-1 border border-accent bg-accent text-accent-foreground font-semibold shadow-md hover:bg-accent/90 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-primary`}>
               <Link to="/">View Store</Link>
             </Button>
             <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={handleSignOut}>
