@@ -116,6 +116,24 @@ async function detectImageAttributes(productId: string, imageUrl: string): Promi
   const cacheKey = productId + ':' + imageUrl;
   const cached = visualColorCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
+  // Persist image analysis across Edge Function cold starts; re-analyse only when
+  // the product image URL changes or the cached result becomes stale.
+  try {
+    const { data: stored } = await admin.from('chat_product_visual_attributes')
+      .select('image_url, colors, patterns, analyzed_at')
+      .eq('product_id', productId).maybeSingle();
+    if (stored?.image_url === imageUrl && Date.now() - new Date(stored.analyzed_at).getTime() < 30 * 24 * 60 * 60 * 1000) {
+      const value: VisualAttributes = {
+        colors: Array.isArray(stored.colors) ? stored.colors : [],
+        patterns: Array.isArray(stored.patterns) ? stored.patterns : [],
+        verified: (stored.colors?.length ?? 0) > 0 || (stored.patterns?.length ?? 0) > 0,
+      };
+      visualColorCache.set(cacheKey, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+      return value;
+    }
+  } catch (error) {
+    console.warn('persistent visual cache unavailable; using bounded live analysis', String(error).slice(0, 160));
+  }
   const apiKey = Deno.env.get('GROQ_API_KEY');
   if (!apiKey) return empty;
   try {
@@ -139,6 +157,14 @@ async function detectImageAttributes(productId: string, imageUrl: string): Promi
     const patterns = [...new Set((Array.isArray(parsed.patterns) ? parsed.patterns : []).map((v: unknown) => String(v).toLowerCase()).filter((v: string) => Object.hasOwn(PATTERN_ALIASES, v)))];
     const value: VisualAttributes = { colors, patterns, verified: colors.length > 0 || patterns.length > 0 };
     visualColorCache.set(cacheKey, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    try {
+      const { error: cacheWriteError } = await admin.from('chat_product_visual_attributes').upsert({
+        product_id: productId, image_url: imageUrl, colors, patterns, analyzed_at: new Date().toISOString(),
+      }, { onConflict: 'product_id' });
+      if (cacheWriteError) console.warn('could not persist product visual attributes', cacheWriteError.message);
+    } catch (error) {
+      console.warn('could not persist product visual attributes', String(error).slice(0, 160));
+    }
     return value;
   } catch (error) { console.warn('visual product attribute analysis unavailable', String(error).slice(0, 180)); return empty; }
 }
