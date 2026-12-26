@@ -471,7 +471,8 @@ Deno.serve(async (req) => {
           let textSearch = sanitize(t, 60);
           const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\s+/))));
           const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().map((word) => word.toLowerCase()));
-          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase())).join(' ');
+          const fillerWords = new Set(['with','and','for','the','a','an','of','in','on','plain','solid']);
+          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase()) && !fillerWords.has(word.toLowerCase())).join(' ');
           const w = textSearch.replace(/[%_,()]/g, '').trim().replace(/\s+/g, ' ');
           if (w) q = q.or('name.ilike.%' + w + '%,description.ilike.%' + w + '%');
         }
