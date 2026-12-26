@@ -451,14 +451,14 @@ Deno.serve(async (req) => {
     }),
     search_products: tool({
       description:
-        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school, uniform type, structured product colours, legacy descriptions or text. Match requested colours and recognised shade aliases.",
+        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school and uniform type. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
       inputSchema: z.object({
         text: z.string().nullable().describe("Words in the product name/description, e.g. sweater, stripe"),
         school: z.string().nullable().describe("School name, or null for general uniforms"),
         type: z
           .enum(["tshirt", "shirts", "tracksuit", "socks", "shorts", "trousers", "skirt", "sweater", "tie", "dress", "fleece_jacket", "other"])
           .nullable(),
-        color: z.string().nullable().describe("Colour the customer asked for, e.g. grey, maroon, navy"),
+        color: z.string().nullable().describe("Any main colour requested; the original message is also parsed for additional colours and stripe colours"),
         size: z.string().nullable().describe("Size the customer mentioned, or null"),
       }),
       execute: async ({ text: t, school, type, color, size }) => {
