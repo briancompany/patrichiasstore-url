@@ -180,47 +180,23 @@ function escapeHtml(value: string): string {
   });
 }
 
-async function notifyStoreLead(input: {
-  kind: string; name?: string | null; phone?: string | null; email?: string | null;
-  school?: string | null; interest: string; sessionId: string;
-}): Promise<boolean> {
-  const recipient = Deno.env.get("GMAIL_USER");
-  if (!recipient) {
-    console.error("Chat lead saved, but GMAIL_USER is not configured for the store alert.");
+async function sendCustomerAcknowledgement(input: { email: string; name: string | null; requestType: "enquiry" | "quotation" }): Promise<boolean> {
+  const name = sanitize(input.name || "there", 80);
+  const isQuote = input.requestType === "quotation";
+  const subject = isQuote ? "We've Received Your Quotation Request – Patrichia Store" : "We've Received Your Enquiry – Patrichia Store";
+  const heading = isQuote ? "Your quotation request has been received" : "We've received your enquiry";
+  const detail = isQuote ? "Our team will review your requirements, prepare the quotation, and share it with you separately." : "Our team will review the details you shared and get back to you if follow-up is needed.";
+  const text = "Hello " + name + ",\n\nThank you for contacting Patrichia Store!\n\n" + heading + ". " + detail + "\n\nFor any questions, contact us on WhatsApp: 0726 075 180.\n\nPatrichia Kavingo Store\nUhuru Market, Store F47, Jogoo Road, Nairobi\n\nAffordable Quality. Reliable Service.";
+  const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#1b2740;line-height:1.6"><h2 style="color:#14264a">Patrichia Store</h2><p>Hello ' + escapeHtml(name) + ',</p><p>Thank you for contacting Patrichia Store!</p><p><strong>' + escapeHtml(heading) + '.</strong> ' + escapeHtml(detail) + '</p><p>For any questions, contact us on WhatsApp: <strong>0726 075 180</strong>.</p><p>Patrichia Kavingo Store<br>Uhuru Market, Store F47, Jogoo Road, Nairobi</p><p>Affordable Quality. Reliable Service.</p></div>';
+  try {
+    const result = await sendGmail({ to: input.email, subject, text, html });
+    if (!result.success) console.error("Customer acknowledgement email failed:", (result.error ?? "unknown error").slice(0, 240));
+    return result.success;
+  } catch (error) {
+    console.error("Customer acknowledgement email failed:", String(error).slice(0, 240));
     return false;
   }
-  const rows = [
-    ["Request type", input.kind],
-    ["Customer", input.name || "Not provided"],
-    ["Phone", input.phone || "Not provided"],
-    ["Customer email", input.email || "Not provided"],
-    ["School", input.school || "Not provided"],
-    ["Interest", input.interest],
-    ["Conversation", input.sessionId],
-    ["Received", new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) + " (Nairobi)"],
-  ];
-  const htmlRows = rows.map(([label, value]) =>
-    `<tr><th align="left" style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(label)}</th><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(value)}</td></tr>`
-  ).join("");
-  const message = {
-    to: recipient,
-    subject: `New Patrichia chatbot enquiry — ${input.kind}`,
-    text: rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
-    html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
-  };
-  let lastError = "unknown email delivery error";
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const result = await sendGmail(message);
-      if (result.success) return true;
-      lastError = result.error ?? lastError;
-    } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
-    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
-  }
-  console.error("Chat lead email alert failed after 3 attempts:", lastError.slice(0, 240));
-  return false;
 }
-
 function sanitize(input: string, max = MAX_INPUT): string {
   return String(input ?? "")
     .replace(/<[^>]*>/g, "")
@@ -305,14 +281,14 @@ STORE FACTS (only use these, never invent others):
 - Phone / WhatsApp / M-Pesa support: 0726 075 180.
 - Payment: all orders are paid online on our website via Pesapal or M-Pesa. Payment is verified automatically, then a receipt is emailed.
 - Delivery: pickup at the shop or delivery (fee depends on area, shown at checkout).
-- Bulk orders (schools, many pieces): welcome. Collect name, phone, school and quantities with capture_lead, and tell them our team will send a quotation. Do not promise specific discounts.
+- Bulk orders / quotation requests: collect the customer's name, valid email, phone, school and quantities with capture_lead using request_type 'quotation'. An acknowledgement email is sent after the request is saved. Our team prepares and sends the actual quotation manually. Do not promise specific discounts.
 - Order tracking: customers need their phone number AND their order code (starts with PS-).
 
 RULES:
 - The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers. When a customer mentions a school, resolve its identity despite punctuation, word order, St/Saint variants or minor typos. If the school exists, search its assigned products. A school with assigned products must return the requested garment when present; if the customer asks for all uniforms, list all assigned products. If the requested garment is not assigned, show the school assigned products as alternatives. If the school exists but has zero assigned products, say only that school-specific listings are unavailable yet and offer a quotation enquiry. If the school is not registered or the match is ambiguous, ask for clarification. Never confuse these cases.
 - To order: help the customer choose product, size and quantity step by step, then call prepare_order. The website then shows a "Continue to payment" button. Orders are NEVER placed through WhatsApp.
 - WhatsApp (whatsapp_handoff) is only for questions, complaints or talking to a person. Never for placing or paying for orders.
-- If a customer shows interest but doesn't finish, politely ask for their name and phone and call capture_lead.
+- For an enquiry or quotation request, collect the customer's name and valid email address (also phone and school when relevant), then call capture_lead. Do not submit without a valid email. Use request_type 'quotation' for quote requests and 'enquiry' for other enquiries. The acknowledgement is only confirmation of receipt; never say a quotation itself has been sent.
 - When a customer shares their phone number, call remember_customer.
 - When the customer's question is fully answered, call mark_resolved.
 - COLOURS & PATTERNS: identify every requested colour, including accent/stripe colours (for example, white socks with red stripes or a navy sweater with a red stripe). Pass the full request to search_products. Respect plain/solid, striped, checked and dotted requests. Only describe an item as an exact match when requested attributes are verified by catalogue metadata or product-image analysis. If exact_match_found is false, describe returned products as alternatives and clearly state that requested colours or patterns are unverified. Never infer stock, colour or pattern from a vague photo. List only actual sizes and prices returned by the catalogue.
@@ -489,7 +465,7 @@ Deno.serve(async (req) => {
   let phoneHash: string | null = session.phone_hash;
   let resolved = session.resolved;
   let leadCaptured = session.lead_captured;
-  let specialOrderEmailAlertSent: boolean | null = null;
+  let specialOrderAcknowledgementSent: boolean | null = null;
   const memory = await loadMemory(deviceHash);
 
   const tools = {
@@ -745,14 +721,11 @@ Deno.serve(async (req) => {
         if (error) throw new Error("alert save failed");
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        const emailAlertSent = await notifyStoreLead({
-          kind: "Back-in-stock alert", name, phone: p, interest: `Back-in-stock: ${product_name}${size ? ` size ${size}` : ""}`, sessionId: session.id,
-        });
-        return { ok: true, email_alert_sent: emailAlertSent, note: "The request has been saved for the store team." };
+        return { ok: true, note: "The request has been saved." };
       },
     }),
     prepare_order: tool({
-      description: "Prepare the customer's order (validated against real prices and stock) so they can continue to secure payment on the website. If any item is short in stock, first collect the customer's full name and phone number; email is optional. Pass those details so Admin receives an actionable special-order request immediately.",
+      description: "Prepare the customer's order (validated against real prices and stock) so they can continue to secure payment on the website. If any item is short in stock, first collect the customer's full name and phone number; collect the customer's full name, valid email and phone number. The customer receives an acknowledgement after the special-order request is saved; any quotation is prepared manually.",
       inputSchema: z.object({
         items: z.array(z.object({ product_id: z.string(), size: z.string(), quantity: z.number().int() })),
         customer_name: z.string().nullable(),
@@ -805,11 +778,11 @@ Deno.serve(async (req) => {
           const contactName = customer_name ? sanitize(customer_name, 80) : "";
           const contactPhone = customer_phone ? normalizePhone(customer_phone) : null;
           const contactEmail = customer_email ? sanitize(customer_email, 254).toLowerCase() : null;
-          if (!contactName || !contactPhone) {
+          if (!contactName || !contactPhone || !contactEmail) {
             return {
               ok: false,
               requires_customer_contact: true,
-              message: "Before I can submit this special-order request to the store team, I need the customer's full name and phone number. Email is optional.",
+              message: "Before I can submit this special-order request, I need the customer's full name, valid email address and phone number.",
               special_order: specialOrder,
             };
           }
@@ -843,14 +816,11 @@ Deno.serve(async (req) => {
               }).eq("id", existingLead.id)
             : await admin.from("chat_leads").insert({ ...leadPayload, session_id: session.id });
           if (leadWrite.error) throw new Error("special-order request could not be saved");
-          const emailAlertSent = await notifyStoreLead({
-            kind: "Special order", name: contactName, phone: contactPhone, email: contactEmail,
-            interest: leadPayload.interest, sessionId: session.id,
+          specialOrderAcknowledgementSent = await sendCustomerAcknowledgement({
+            email: contactEmail, name: contactName, requestType: "quotation",
           });
-          specialOrderEmailAlertSent = emailAlertSent;
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
-          if (!emailAlertSent) console.error("Special-order request saved, but store email alert was not delivered.");
         }
         if (lines.length) {
           const total = lines.reduce((a, l) => a + l.price, 0);
@@ -863,9 +833,9 @@ Deno.serve(async (req) => {
           lines: lines.map((l) => ({ name: l.product.name, size: l.selectedSize, quantity: l.quantity, line_total: l.price })),
           problems,
           special_order: specialOrder,
-          admin_email_alert_sent: specialOrderEmailAlertSent,
+          customer_acknowledgement_email_sent: specialOrderAcknowledgementSent,
           next_step: specialOrder.length
-            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check admin_email_alert_sent: only say the store has been emailed if it is true. If false, say the request was saved but the email alert could not be delivered, and offer the store WhatsApp contact. Then tell them to tap 'Continue to payment'."
+            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check customer_acknowledgement_email_sent. This is only a receipt acknowledgement, not a quotation. If false, say the request was saved but the acknowledgement email could not be delivered, and offer WhatsApp 0726 075 180. Then tell them to tap 'Continue to payment'."
             : "Tell the customer to tap 'Continue to payment' below to enter delivery details and pay via Pesapal/M-Pesa.",
         };
       },
@@ -920,32 +890,36 @@ Deno.serve(async (req) => {
       },
     }),
     capture_lead: tool({
-      description: "Save a potential customer's details when they are interested but have not completed an order, or for bulk-order quotations.",
+      description: "Save a customer's enquiry or quotation request. A valid customer email is required because an acknowledgement is sent after the request is saved. The actual quotation is prepared and sent manually by the store.",
       inputSchema: z.object({
         name: z.string().nullable(),
+        email: z.string(),
         phone: z.string().nullable(),
         school: z.string().nullable(),
         interest: z.string().describe("What they want, e.g. '10 sweaters size 30_32'"),
+        request_type: z.enum(["enquiry", "quotation"]),
       }),
-      execute: async ({ name, phone, school, interest }) => {
+      execute: async ({ name, email, phone, school, interest, request_type }) => {
         toolsUsed.add("capture_lead");
         const p = phone ? normalizePhone(phone) : null;
-        if (!p && !name) return { ok: false, error: "Need at least a name or valid phone" };
+        const cleanEmail = sanitize(email, 254).toLowerCase();
+        if (!name || !sanitize(name, 80)) return { ok: false, error: "Please ask for the customer's name." };
+        if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$/i.test(cleanEmail)) return { ok: false, error: "Please ask for a valid email address before submitting the request." };
+        if (phone && !p) return { ok: false, error: "Please ask for a valid Kenyan phone number." };
         const { error } = await admin.from("chat_leads").insert({
           session_id: session.id,
-          name: name ? sanitize(name, 80) : null,
+          name: sanitize(name, 80),
+          email: cleanEmail,
           phone: p,
           school: school ? sanitize(school, 120) : null,
           interest: sanitize(interest, 500),
+          lead_type: request_type,
         });
         if (error) throw new Error("lead save failed");
-        const emailAlertSent = await notifyStoreLead({
-          kind: "General enquiry", name, phone: p, school,
-          interest: sanitize(interest, 500), sessionId: session.id,
-        });
+        const acknowledgementSent = await sendCustomerAcknowledgement({ email: cleanEmail, name: sanitize(name, 80), requestType: request_type });
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true, email_alert_sent: emailAlertSent };
+        return { ok: true, customer_acknowledgement_email_sent: acknowledgementSent };
       },
     }),
     whatsapp_handoff: tool({
