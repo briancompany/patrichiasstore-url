@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { generateObject, generateText, tool, stepCountIs } from "npm:ai@5";
 import { createGroq } from "npm:@ai-sdk/groq@2";
 import { z } from "npm:zod@3.25.76";
+import { sendGmail } from "../_shared/gmail.ts";
 
 const MODEL = "openai/gpt-oss-120b"; // Current Groq production model configured for Patrichia chat.
 const STORE_PHONE = "254726075180";
@@ -138,6 +139,44 @@ async function detectImageColors(productId: string, imageUrl: string): Promise<s
     console.warn("visual product colour analysis unavailable", String(error).slice(0, 180));
     return [];
   }
+}
+
+function escapeHtml(value: string): string {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[ch] ?? ch);
+}
+
+async function notifyStoreLead(input: {
+  kind: string; name?: string | null; phone?: string | null; email?: string | null;
+  school?: string | null; interest: string; sessionId: string;
+}): Promise<boolean> {
+  const recipient = Deno.env.get("GMAIL_USER");
+  if (!recipient) {
+    console.error("Chat lead saved, but GMAIL_USER is not configured for the store alert.");
+    return false;
+  }
+  const rows = [
+    ["Request type", input.kind],
+    ["Customer", input.name || "Not provided"],
+    ["Phone", input.phone || "Not provided"],
+    ["Customer email", input.email || "Not provided"],
+    ["School", input.school || "Not provided"],
+    ["Interest", input.interest],
+    ["Conversation", input.sessionId],
+    ["Received", new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) + " (Nairobi)"],
+  ];
+  const htmlRows = rows.map(([label, value]) =>
+    `<tr><th align="left" style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(label)}</th><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(value)}</td></tr>`
+  ).join("");
+  const result = await sendGmail({
+    to: recipient,
+    subject: `New Patrichia chatbot enquiry — ${input.kind}`,
+    text: rows.map(([label, value]) => `${label}: ${value}`).join("\\n"),
+    html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
+  });
+  if (!result.success) console.error("Chat lead email alert failed:", result.error);
+  return result.success;
 }
 
 function sanitize(input: string, max = MAX_INPUT): string {
@@ -560,7 +599,10 @@ Deno.serve(async (req) => {
         if (error) throw new Error("alert save failed");
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true, note: "Our team will contact them when it's restocked." };
+        const emailAlertSent = await notifyStoreLead({
+          kind: "Back-in-stock alert", name, phone: p, interest: `Back-in-stock: ${product_name}${size ? ` size ${size}` : ""}`, sessionId: session.id,
+        });
+        return { ok: true, email_alert_sent: emailAlertSent, note: "The request has been saved for the store team." };
       },
     }),
     prepare_order: tool({
@@ -654,9 +696,14 @@ Deno.serve(async (req) => {
                 interest: sanitize(combinedInterest, 2000),
               }).eq("id", existingLead.id)
             : await admin.from("chat_leads").insert({ ...leadPayload, session_id: session.id });
-          if (leadWrite.error) throw new Error("special-order notification could not be saved");
+          if (leadWrite.error) throw new Error("special-order request could not be saved");
+          const emailAlertSent = await notifyStoreLead({
+            kind: "Special order", name: contactName, phone: contactPhone, email: contactEmail,
+            interest: leadPayload.interest, sessionId: session.id,
+          });
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
+          if (!emailAlertSent) console.error("Special-order request saved, but store email alert was not delivered.");
         }
         if (lines.length) {
           const total = lines.reduce((a, l) => a + l.price, 0);
@@ -744,9 +791,13 @@ Deno.serve(async (req) => {
           interest: sanitize(interest, 500),
         });
         if (error) throw new Error("lead save failed");
+        const emailAlertSent = await notifyStoreLead({
+          kind: "General enquiry", name, phone: p, school,
+          interest: sanitize(interest, 500), sessionId: session.id,
+        });
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true };
+        return { ok: true, email_alert_sent: emailAlertSent };
       },
     }),
     whatsapp_handoff: tool({
