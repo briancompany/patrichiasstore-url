@@ -240,8 +240,8 @@ const maskPhones = (t: string) => t.replace(/(\+?\d[\d\s-]{7,}\d)/g, "[phone]");
 
 // School matching tolerates punctuation, word order, St/Saint variants and small typos.
 function schoolTokens(value: string): string[] {
-  const ignored = new Set(["high", "school", "secondary", "the", "of", "do", "you", "have", "uniform", "uniforms", "sare", "za", "please"]);
-  return String(value ?? "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/)
+  const ignored = new Set(["high", "school", "secondary", "the", "of", "do", "you", "have", "uniform", "uniforms", "unifom", "unifoms", "sare", "za", "please"]);
+  return String(value ?? "").toLowerCase().replace(/\u0027s\\b/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/)
     .filter((word) => word && !ignored.has(word))
     .map((word) => word === "st" ? "saint" : word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word);
 }
