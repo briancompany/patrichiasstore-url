@@ -180,47 +180,23 @@ function escapeHtml(value: string): string {
   });
 }
 
-async function notifyStoreLead(input: {
-  kind: string; name?: string | null; phone?: string | null; email?: string | null;
-  school?: string | null; interest: string; sessionId: string;
-}): Promise<boolean> {
-  const recipient = Deno.env.get("GMAIL_USER");
-  if (!recipient) {
-    console.error("Chat lead saved, but GMAIL_USER is not configured for the store alert.");
+async function sendCustomerAcknowledgement(input: { email: string; name: string | null; requestType: "enquiry" | "quotation" }): Promise<boolean> {
+  const name = sanitize(input.name || "there", 80);
+  const isQuote = input.requestType === "quotation";
+  const subject = isQuote ? "We've Received Your Quotation Request – Patrichia Store" : "We've Received Your Enquiry – Patrichia Store";
+  const heading = isQuote ? "Your quotation request has been received" : "We've received your enquiry";
+  const detail = isQuote ? "Our team will review your requirements, prepare the quotation, and share it with you separately." : "Our team will review the details you shared and get back to you if follow-up is needed.";
+  const text = "Hello " + name + ",\n\nThank you for contacting Patrichia Store!\n\n" + heading + ". " + detail + "\n\nFor any questions, contact us on WhatsApp: 0726 075 180.\n\nPatrichia Kavingo Store\nUhuru Market, Store F47, Jogoo Road, Nairobi\n\nAffordable Quality. Reliable Service.";
+  const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#1b2740;line-height:1.6"><h2 style="color:#14264a">Patrichia Store</h2><p>Hello ' + escapeHtml(name) + ',</p><p>Thank you for contacting Patrichia Store!</p><p><strong>' + escapeHtml(heading) + '.</strong> ' + escapeHtml(detail) + '</p><p>For any questions, contact us on WhatsApp: <strong>0726 075 180</strong>.</p><p>Patrichia Kavingo Store<br>Uhuru Market, Store F47, Jogoo Road, Nairobi</p><p>Affordable Quality. Reliable Service.</p></div>';
+  try {
+    const result = await sendGmail({ to: input.email, subject, text, html });
+    if (!result.success) console.error("Customer acknowledgement email failed:", (result.error ?? "unknown error").slice(0, 240));
+    return result.success;
+  } catch (error) {
+    console.error("Customer acknowledgement email failed:", String(error).slice(0, 240));
     return false;
   }
-  const rows = [
-    ["Request type", input.kind],
-    ["Customer", input.name || "Not provided"],
-    ["Phone", input.phone || "Not provided"],
-    ["Customer email", input.email || "Not provided"],
-    ["School", input.school || "Not provided"],
-    ["Interest", input.interest],
-    ["Conversation", input.sessionId],
-    ["Received", new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) + " (Nairobi)"],
-  ];
-  const htmlRows = rows.map(([label, value]) =>
-    `<tr><th align="left" style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(label)}</th><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(value)}</td></tr>`
-  ).join("");
-  const message = {
-    to: recipient,
-    subject: `New Patrichia chatbot enquiry — ${input.kind}`,
-    text: rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
-    html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
-  };
-  let lastError = "unknown email delivery error";
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const result = await sendGmail(message);
-      if (result.success) return true;
-      lastError = result.error ?? lastError;
-    } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
-    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
-  }
-  console.error("Chat lead email alert failed after 3 attempts:", lastError.slice(0, 240));
-  return false;
 }
-
 function sanitize(input: string, max = MAX_INPUT): string {
   return String(input ?? "")
     .replace(/<[^>]*>/g, "")
@@ -238,6 +214,61 @@ function normalizePhone(input: string): string | null {
 
 const maskPhones = (t: string) => t.replace(/(\+?\d[\d\s-]{7,}\d)/g, "[phone]");
 
+// School matching tolerates punctuation, word order, St/Saint variants and small typos.
+function schoolTokens(value: string): string[] {
+  const ignored = new Set(["high", "school", "secondary", "the", "of", "do", "you", "have", "uniform", "uniforms", "unifom", "unifoms", "sare", "za", "please"]);
+  return String(value ?? "").toLowerCase().replace(/'s\b/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/)
+    .filter((word) => word && !ignored.has(word))
+    .map((word) => word === "st" ? "saint" : word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word);
+}
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const old = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diagonal = old;
+    }
+  }
+  return row[b.length];
+}
+function schoolMatchScore(query: string, name: string): number {
+  const q = schoolTokens(query), n = schoolTokens(name);
+  if (!q.length || !n.length) return 0;
+  const matched = q.filter((word) => n.some((candidate) =>
+    word === candidate || (Math.min(word.length, candidate.length) >= 5 && editDistance(word, candidate) <= 1)
+  ));
+  if (q.length === 1) return matched.length && n.includes(q[0]) ? 1 : 0;
+  return matched.length / Math.max(q.length, Math.min(n.length, q.length + 1));
+}
+async function findSchoolMatches(query: string) {
+  const clean = sanitize(query, 120);
+  const { data, error } = await admin.from("schools").select("id, name").order("name").limit(2000);
+  if (error) throw new Error("school lookup failed");
+  return (data ?? []).map((school) => ({ ...school, score: schoolMatchScore(clean, school.name) }))
+    .filter((school) => school.score >= 0.6)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 8);
+}
+async function getProductsForSchool(schoolId: string) {
+  const [{ data: links, error: linksError }, { data: legacy, error: legacyError }] = await Promise.all([
+    admin.from("school_products").select("product_id").eq("school_id", schoolId).limit(1000),
+    admin.from("products").select("id").eq("school_id", schoolId).limit(1000),
+  ]);
+  if (linksError || legacyError) {
+    console.error("school product relationship lookup failed", String(linksError?.message ?? legacyError?.message ?? "unknown").slice(0, 180));
+    throw new Error("school product lookup failed");
+  }
+  const ids = [...new Set([...(links ?? []).map((row) => row.product_id), ...(legacy ?? []).map((row) => row.id)].filter(Boolean))];
+  if (!ids.length) return [];
+  const { data, error } = await admin.from("products")
+    .select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)")
+    .in("id", ids).limit(1000);
+  if (error) throw new Error("assigned product lookup failed");
+  return data ?? [];
+}
+
+
 // ---------- system prompt ----------
 function systemPrompt(memory: Record<string, unknown> | null) {
   return `You are "Patrichia", the friendly shop assistant for Patrichia's Store (Patrichia Kavingo Uniforms), a school uniform shop in Nairobi, Kenya.
@@ -250,18 +281,18 @@ STORE FACTS (only use these, never invent others):
 - Phone / WhatsApp / M-Pesa support: 0726 075 180.
 - Payment: all orders are paid online on our website via Pesapal or M-Pesa. Payment is verified automatically, then a receipt is emailed.
 - Delivery: pickup at the shop or delivery (fee depends on area, shown at checkout).
-- Bulk orders (schools, many pieces): welcome. Collect name, phone, school and quantities with capture_lead, and tell them our team will send a quotation. Do not promise specific discounts.
+- Bulk orders / quotation requests: collect the customer's name, valid email, phone, school and quantities with capture_lead using request_type 'quotation'. An acknowledgement email is sent after the request is saved. Our team prepares and sends the actual quotation manually. Do not promise specific discounts.
 - Order tracking: customers need their phone number AND their order code (starts with PS-).
 
 RULES:
-- The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers.
+- The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers. When a customer mentions a school, resolve its identity despite punctuation, word order, St/Saint variants or minor typos. If the school exists, search its assigned products. A school with assigned products must return the requested garment when present; if the customer asks for all uniforms, list all assigned products. If the requested garment is not assigned, show the school assigned products as alternatives. If the school exists but has zero assigned products, say only that school-specific listings are unavailable yet and offer a quotation enquiry. If the school is not registered or the match is ambiguous, ask for clarification. Never confuse these cases.
 - To order: help the customer choose product, size and quantity step by step, then call prepare_order. The website then shows a "Continue to payment" button. Orders are NEVER placed through WhatsApp.
 - WhatsApp (whatsapp_handoff) is only for questions, complaints or talking to a person. Never for placing or paying for orders.
-- If a customer shows interest but doesn't finish, politely ask for their name and phone and call capture_lead.
+- For an enquiry or quotation request, collect the customer's name and valid email address (also phone and school when relevant), then call capture_lead. Do not submit without a valid email. Use request_type 'quotation' for quote requests and 'enquiry' for other enquiries. Only say the acknowledgement email was sent when customer_acknowledgement_email_sent is true. The acknowledgement is only confirmation of receipt; never say a quotation itself has been sent.
 - When a customer shares their phone number, call remember_customer.
 - When the customer's question is fully answered, call mark_resolved.
 - COLOURS & PATTERNS: identify every requested colour, including accent/stripe colours (for example, white socks with red stripes or a navy sweater with a red stripe). Pass the full request to search_products. Respect plain/solid, striped, checked and dotted requests. Only describe an item as an exact match when requested attributes are verified by catalogue metadata or product-image analysis. If exact_match_found is false, describe returned products as alternatives and clearly state that requested colours or patterns are unverified. Never infer stock, colour or pattern from a vague photo. List only actual sizes and prices returned by the catalogue.
-- SHORT STOCK: if the customer wants more pieces than are in stock (or it's sold out), say how many are available and ask how many they need in total. Before calling prepare_order for a short-stock order, collect the customer's full name and phone number; ask for an email too if they want email follow-up. Then call prepare_order with the full quantity and those contact details. The special-order request is sent to Admin immediately, even before checkout/payment. Offer back_in_stock_alert if they'd rather wait.
+- SHORT STOCK: if the customer wants more pieces than are in stock (or it's sold out), say how many are available and ask how many they need in total. Before calling prepare_order for a short-stock order, collect the customer's full name, valid email address and phone number. Then call prepare_order with the full quantity and those contact details. Save the special-order request with the customer's name, valid email and phone. Send the customer an acknowledgement after it is saved; this is not the quotation. The store prepares and sends any quotation manually. Offer back_in_stock_alert if they'd rather wait.
 - MATCHING: after a customer picks an item, call suggest_matching_items once and briefly offer 1-3 matching pieces (tie, socks, shirt…). For "complete uniform", list one of each type with a total.
 - SIZING: if unsure of size, ask the child's age, class or height and call size_guide.
 - AFTER ORDER: offer tracking (phone + order code), quick re-order of a past order, and mention live flash sales (current_flash_sales) when relevant.
@@ -434,24 +465,29 @@ Deno.serve(async (req) => {
   let phoneHash: string | null = session.phone_hash;
   let resolved = session.resolved;
   let leadCaptured = session.lead_captured;
-  let specialOrderEmailAlertSent: boolean | null = null;
+  let specialOrderAcknowledgementSent: boolean | null = null;
   const memory = await loadMemory(deviceHash);
 
   const tools = {
     search_schools: tool({
-      description: "Find schools registered in the store by name.",
-      inputSchema: z.object({ query: z.string().describe("Part of the school name") }),
+      description: "Find a registered school despite punctuation, word order, St/Saint variants or small spelling mistakes. Distinguish a missing school from a school with no assigned products.",
+      inputSchema: z.object({ query: z.string().describe("The school name mentioned by the customer") }),
       execute: async ({ query }) => {
         toolsUsed.add("search_schools");
-        const q = sanitize(query, 80);
+        const q = sanitize(query, 120);
         schoolsQueried.add(q.toLowerCase());
-        const { data } = await admin.from("schools").select("id, name").ilike("name", `%${q.replace(/[%_]/g, "")}%`).limit(10);
-        return { schools: data ?? [], note: data?.length ? undefined : "No matching school. We can still make generic or custom uniforms." };
+        const matches = await findSchoolMatches(q);
+        const ambiguous = matches.length > 1 && matches[0].score - matches[1].score < 0.08;
+        return {
+          schools: matches.map(({ id, name, score }) => ({ id, name, confidence: Math.round(score * 100) })),
+          ambiguous,
+          note: matches.length ? "School identity matched. Check assigned products separately; a school match does not guarantee product assignments." : "School not found in the registered school list. Ask for clarification or offer a custom enquiry.",
+        };
       },
     }),
     search_products: tool({
       description:
-        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school and uniform type. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
+        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Resolve school names flexibly and retrieve assignments from school_products and legacy products.school_id. If a requested item is not found but the school has products, return the assigned catalogue as alternatives. If text and type are null, return all products assigned to that school. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
       inputSchema: z.object({
         text: z.string().nullable().describe("Words in the product name/description, e.g. sweater, stripe"),
         school: z.string().nullable().describe("School name, or null for general uniforms"),
@@ -463,30 +499,54 @@ Deno.serve(async (req) => {
       }),
       execute: async ({ text: t, school, type, color, size }) => {
         toolsUsed.add("search_products");
-        let q = admin.from("products").select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)").limit(100);
-        // Extract all requested colours and patterns from the original message as well as tool arguments.
-        const requestedColors = [...new Set([...detectColors(String(text) + ' ' + String(t ?? '') + ' ' + String(color ?? '')), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
-        const requestedPatterns = detectPatterns(String(text) + ' ' + String(t ?? ''));
-        if (t) {
-          let textSearch = sanitize(t, 60);
-          const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\s+/))));
-          const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().map((word) => word.toLowerCase()));
-          const fillerWords = new Set(['with','and','for','the','a','an','of','in','on','plain','solid']);
-          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase()) && !fillerWords.has(word.toLowerCase())).join(' ');
-          const w = textSearch.replace(/[%_,()]/g, '').trim().replace(/\s+/g, ' ');
-          if (w) q = q.or('name.ilike.%' + w + '%,description.ilike.%' + w + '%');
-        }
-        if (type) q = q.eq('type', type);
+        const requestedColors = [...new Set([...detectColors(String(text) + " " + String(t ?? "") + " " + String(color ?? "")), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
+        const requestedPatterns = detectPatterns(String(text) + " " + String(t ?? ""));
+        let candidates: any[] = [];
+        let resolvedSchool: { id: string; name: string } | null = null;
+        let schoolHasAssignedProducts: boolean | null = null;
         if (school) {
-          const s = sanitize(school, 80); schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from('schools').select('id').ilike('name', '%' + s.replace(/[%_]/g, '') + '%').limit(5);
-          const sIds = (sc ?? []).map((x) => x.id);
-          if (!sIds.length) return { products: [], note: 'School not found; general products are available.' };
-          q = q.in('school_id', sIds);
+          const s = sanitize(school, 120);
+          schoolsQueried.add(s.toLowerCase());
+          const matches = await findSchoolMatches(s);
+          if (!matches.length) {
+            diagnosticNotes.push("school_not_found");
+            return { school_found: false, school_has_assigned_products: false, products: [], note: "School not found in the registered database. Ask the customer to confirm the name or offer a custom quotation enquiry. Do not silently search general products." };
+          }
+          if (matches.length > 1 && matches[0].score - matches[1].score < 0.08) {
+            diagnosticNotes.push("school_match_ambiguous");
+            return { school_found: false, ambiguous_school: true, school_matches: matches.slice(0, 5).map(({ id, name }) => ({ id, name })), products: [], note: "Several schools have similar names. Ask which school the customer means before showing school-specific products." };
+          }
+          resolvedSchool = { id: matches[0].id, name: matches[0].name };
+          candidates = await getProductsForSchool(resolvedSchool.id);
+          schoolHasAssignedProducts = candidates.length > 0;
+          diagnosticNotes.push(schoolHasAssignedProducts ? "school_found_with_assigned_products" : "school_found_without_assigned_products");
+        } else {
+          const { data: rawProducts, error } = await admin.from("products")
+            .select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)")
+            .is("school_id", null).limit(1000);
+          if (error) { diagnosticNotes.push("product_catalog_query_failed"); throw new Error("product lookup failed"); }
+          candidates = rawProducts ?? [];
         }
-        const { data: rawProducts, error } = await q;
-        if (error) { diagnosticNotes.push('product_catalog_query_failed'); throw new Error('product lookup failed'); }
-        const candidates = rawProducts ?? [];
+        const allSchoolCandidates = candidates;
+        if (type) candidates = candidates.filter((p) => p.type === type);
+        const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\\s+/))));
+        const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().flatMap((word) => schoolTokens(word)));
+        const schoolNameWords = new Set(school ? schoolTokens(school) : []);
+        const garmentWords = new Set(["shirt", "shirts", "trouser", "trousers", "skirt", "skirts", "sweater", "sweaters", "sock", "socks", "tie", "ties", "tracksuit", "tracksuits", "uniform", "uniforms"]);
+        const meaningfulTerms = schoolTokens(String(t ?? "")).filter((word) =>
+          !colourWords.has(word) && !patternWords.has(word) && !schoolNameWords.has(word) && !garmentWords.has(word)
+        );
+        let productTextMatches = candidates;
+        if (meaningfulTerms.length) {
+          productTextMatches = candidates.filter((p) => {
+            const haystack = schoolTokens([p.name, p.type, p.description ?? "", ...((p.colors as string[] | null) ?? [])].join(" ")).join(" ");
+            return meaningfulTerms.every((term) => haystack.includes(term));
+          });
+        }
+        const requestedProductFound = (!type && !meaningfulTerms.length) || productTextMatches.length > 0;
+        if (productTextMatches.length) candidates = productTextMatches;
+        else if (school && allSchoolCandidates.length) candidates = allSchoolCandidates;
+        const requestedSize = size;
         const describe = (p: (typeof candidates)[number]) => [p.name, p.description ?? '', ...((p.colors as string[] | null) ?? [])].join(' ');
         const matchesMetadata = (p: (typeof candidates)[number]) => {
           const info = describe(p);
@@ -508,7 +568,8 @@ Deno.serve(async (req) => {
         const exactMatches = candidates.filter((p) => exactIds.has(p.id));
         if (needsVisualCheck && exactMatches.length === 0) diagnosticNotes.push('no_verified_exact_colour_pattern_match');
         // When nothing can be verified, show relevant alternatives without claiming an exact match.
-        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 8);        const { data: flash } = await admin.rpc("get_active_flash_sales");
+        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 40);
+        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
         const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
@@ -518,36 +579,42 @@ Deno.serve(async (req) => {
             id: p.id, name: p.name, type: p.type,
             colours: (p.colors as string[] | null) ?? [],
             colours_and_details: (p.description ?? "").slice(0, 200),
-            school: (p.schools as { name?: string } | null)?.name ?? "General",
+            school: (p.schools as { name?: string } | null)?.name ?? resolvedSchool?.name ?? "General",
             in_stock: p.in_stock && p.stock_quantity > 0,
             stock: p.stock_quantity,
             flash_sale_price: fmap.get(p.id) ?? null,
             sizes,
-            requested_size_available: size ? sizes.some((s) => s.size.toLowerCase() === size.toLowerCase()) : null,
+            requested_size_available: size ? sizes.some((s: { size: string; price: number }) => s.size.toLowerCase() === size.toLowerCase()) : null,
             requested_attributes_verified: !needsVisualCheck || metadataVerified || visualVerified,
             match_basis: metadataVerified ? "catalogue metadata" : visualVerified ? "product image" : "alternative; requested attributes unverified",
             image: p.image_url,
           };
         });
-        const withImg = products.filter((p) => p.image).slice(0, 4);
+        const withImg = products.filter((p) => p.image);
         if (withImg.length) {
           cards.push({
             type: "products",
             items: withImg.map((p) => ({
               id: p.id, name: p.name, image: p.image, inStock: p.in_stock,
-              price: p.flash_sale_price ?? (p.sizes.length ? Math.min(...p.sizes.map((s) => s.price)) : null),
+              price: p.flash_sale_price ?? (p.sizes.length ? Math.min(...p.sizes.map((s: { size: string; price: number }) => s.price)) : null),
             })),
           });
         }
         return {
+          school_found: school ? Boolean(resolvedSchool) : null,
+          school_name: resolvedSchool?.name ?? null,
+          school_has_assigned_products: schoolHasAssignedProducts,
+          requested_product_found: requestedProductFound,
           products: products.map(({ image: _i, ...rest }) => rest),
           requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
           exact_match_found: exactMatches.length > 0,
-          note: exactMatches.length
-            ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
-            : products.length
-              ? "No exact match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
-              : "No relevant catalogue item found. Do not claim availability; offer a custom enquiry or store contact.",
+          note: school && schoolHasAssignedProducts && !requestedProductFound
+            ? "The school has assigned products, but the specifically requested garment was not identified. The returned products are actual assigned alternatives; explain that the requested garment was not found."
+            : exactMatches.length
+              ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
+              : products.length
+                ? "No exact colour/pattern match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
+                : (school && resolvedSchool ? "The school is registered but has no assigned products yet. Offer a custom quotation enquiry; do not say the school is unknown." : "No relevant general catalogue item found. Offer a custom enquiry or store contact."),
         };
       },
     }),
@@ -560,16 +627,21 @@ Deno.serve(async (req) => {
       }),
       execute: async ({ school, exclude_types }) => {
         toolsUsed.add("suggest_matching_items");
-        let q = admin.from("products").select("id, name, type, sizes, in_stock, stock_quantity, schools(name)").eq("in_stock", true).gt("stock_quantity", 0).limit(40);
+        let data: any[] = [];
         if (school) {
-          const s = sanitize(school, 80);
+          const s = sanitize(school, 120);
           schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from("schools").select("id").ilike("name", `%${s.replace(/[%_]/g, "")}%`).limit(5);
-          const sIds = (sc ?? []).map((x) => x.id);
-          if (sIds.length) q = q.in("school_id", sIds);
-          else q = q.is("school_id", null);
-        } else q = q.is("school_id", null);
-        const { data } = await q;
+          const matches = await findSchoolMatches(s);
+          if (matches.length && !(matches.length > 1 && matches[0].score - matches[1].score < 0.08)) {
+            data = await getProductsForSchool(matches[0].id);
+          }
+        } else {
+          const { data: general } = await admin.from("products")
+            .select("id, name, type, sizes, in_stock, stock_quantity, schools(name)")
+            .is("school_id", null).limit(1000);
+          data = general ?? [];
+        }
+        data = data.filter((p) => p.in_stock && p.stock_quantity > 0);
         const ex = new Set(exclude_types.map((x) => x.toLowerCase()));
         const byType = new Map<string, unknown>();
         for (const p of data ?? []) {
@@ -649,14 +721,11 @@ Deno.serve(async (req) => {
         if (error) throw new Error("alert save failed");
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        const emailAlertSent = await notifyStoreLead({
-          kind: "Back-in-stock alert", name, phone: p, interest: `Back-in-stock: ${product_name}${size ? ` size ${size}` : ""}`, sessionId: session.id,
-        });
-        return { ok: true, email_alert_sent: emailAlertSent, note: "The request has been saved for the store team." };
+        return { ok: true, note: "The request has been saved." };
       },
     }),
     prepare_order: tool({
-      description: "Prepare the customer's order (validated against real prices and stock) so they can continue to secure payment on the website. If any item is short in stock, first collect the customer's full name and phone number; email is optional. Pass those details so Admin receives an actionable special-order request immediately.",
+      description: "Prepare the customer's order (validated against real prices and stock) so they can continue to secure payment on the website. If any item is short in stock, first collect the customer's full name and phone number; collect the customer's full name, valid email and phone number. The customer receives an acknowledgement after the special-order request is saved; any quotation is prepared manually.",
       inputSchema: z.object({
         items: z.array(z.object({ product_id: z.string(), size: z.string(), quantity: z.number().int() })),
         customer_name: z.string().nullable(),
@@ -709,16 +778,16 @@ Deno.serve(async (req) => {
           const contactName = customer_name ? sanitize(customer_name, 80) : "";
           const contactPhone = customer_phone ? normalizePhone(customer_phone) : null;
           const contactEmail = customer_email ? sanitize(customer_email, 254).toLowerCase() : null;
-          if (!contactName || !contactPhone) {
+          if (!contactName || !contactPhone || !contactEmail) {
             return {
               ok: false,
               requires_customer_contact: true,
-              message: "Before I can submit this special-order request to the store team, I need the customer's full name and phone number. Email is optional.",
+              message: "Before I can submit this special-order request, I need the customer's full name, valid email address and phone number.",
               special_order: specialOrder,
             };
           }
           if (contactEmail && !/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(contactEmail)) {
-            return { ok: false, error: "Please ask for a valid email address or leave it blank." };
+            return { ok: false, error: "Please ask for a valid email address." };
           }
           const requestedItems = lines.map((l) => `${l.product.name} (${l.selectedSize}) x${l.quantity}`).join("; ");
           const leadPayload = {
@@ -747,14 +816,13 @@ Deno.serve(async (req) => {
               }).eq("id", existingLead.id)
             : await admin.from("chat_leads").insert({ ...leadPayload, session_id: session.id });
           if (leadWrite.error) throw new Error("special-order request could not be saved");
-          const emailAlertSent = await notifyStoreLead({
-            kind: "Special order", name: contactName, phone: contactPhone, email: contactEmail,
-            interest: leadPayload.interest, sessionId: session.id,
-          });
-          specialOrderEmailAlertSent = emailAlertSent;
+          if (!existingLead?.id) {
+            specialOrderAcknowledgementSent = await sendCustomerAcknowledgement({
+              email: contactEmail, name: contactName, requestType: "quotation",
+            });
+          }
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
-          if (!emailAlertSent) console.error("Special-order request saved, but store email alert was not delivered.");
         }
         if (lines.length) {
           const total = lines.reduce((a, l) => a + l.price, 0);
@@ -767,9 +835,9 @@ Deno.serve(async (req) => {
           lines: lines.map((l) => ({ name: l.product.name, size: l.selectedSize, quantity: l.quantity, line_total: l.price })),
           problems,
           special_order: specialOrder,
-          admin_email_alert_sent: specialOrderEmailAlertSent,
+          customer_acknowledgement_email_sent: specialOrderAcknowledgementSent,
           next_step: specialOrder.length
-            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check admin_email_alert_sent: only say the store has been emailed if it is true. If false, say the request was saved but the email alert could not be delivered, and offer the store WhatsApp contact. Then tell them to tap 'Continue to payment'."
+            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check customer_acknowledgement_email_sent. This is only a receipt acknowledgement, not a quotation. If false, say the request was saved but the acknowledgement email could not be delivered, and offer WhatsApp 0726 075 180. Then tell them to tap 'Continue to payment'."
             : "Tell the customer to tap 'Continue to payment' below to enter delivery details and pay via Pesapal/M-Pesa.",
         };
       },
@@ -824,32 +892,35 @@ Deno.serve(async (req) => {
       },
     }),
     capture_lead: tool({
-      description: "Save a potential customer's details when they are interested but have not completed an order, or for bulk-order quotations.",
+      description: "Save a customer's enquiry or quotation request. A valid customer email is required because an acknowledgement is sent after the request is saved. The actual quotation is prepared and sent manually by the store.",
       inputSchema: z.object({
         name: z.string().nullable(),
+        email: z.string(),
         phone: z.string().nullable(),
         school: z.string().nullable(),
         interest: z.string().describe("What they want, e.g. '10 sweaters size 30_32'"),
+        request_type: z.enum(["enquiry", "quotation"]),
       }),
-      execute: async ({ name, phone, school, interest }) => {
+      execute: async ({ name, email, phone, school, interest, request_type }) => {
         toolsUsed.add("capture_lead");
         const p = phone ? normalizePhone(phone) : null;
-        if (!p && !name) return { ok: false, error: "Need at least a name or valid phone" };
+        const cleanEmail = sanitize(email, 254).toLowerCase();
+        if (!name || !sanitize(name, 80)) return { ok: false, error: "Please ask for the customer's name." };
+        if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(cleanEmail)) return { ok: false, error: "Please ask for a valid email address before submitting the request." };
+        if (phone && !p) return { ok: false, error: "Please ask for a valid Kenyan phone number." };
         const { error } = await admin.from("chat_leads").insert({
           session_id: session.id,
-          name: name ? sanitize(name, 80) : null,
+          name: sanitize(name, 80),
+          email: cleanEmail,
           phone: p,
           school: school ? sanitize(school, 120) : null,
           interest: sanitize(interest, 500),
         });
         if (error) throw new Error("lead save failed");
-        const emailAlertSent = await notifyStoreLead({
-          kind: "General enquiry", name, phone: p, school,
-          interest: sanitize(interest, 500), sessionId: session.id,
-        });
+        const acknowledgementSent = await sendCustomerAcknowledgement({ email: cleanEmail, name: sanitize(name, 80), requestType: request_type });
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true, email_alert_sent: emailAlertSent };
+        return { ok: true, customer_acknowledgement_email_sent: acknowledgementSent };
       },
     }),
     whatsapp_handoff: tool({
@@ -891,7 +962,19 @@ Deno.serve(async (req) => {
       stopWhen: stepCountIs(10),
     });
     reply = (result.text ?? "").trim();
-    if (!reply) reply = "Sorry, I didn't catch that. Could you say it another way? / Samahani, tafadhali rudia.";
+    if (!reply) {
+      if (diagnosticNotes.includes("school_not_found")) {
+        reply = "I couldn't find that school in our registered list. Could you confirm the school's name? We can also help with a custom uniform quotation.";
+      } else if (diagnosticNotes.includes("school_match_ambiguous")) {
+        reply = "I found more than one school with a similar name. Could you confirm which school you mean so I show the correct uniforms?";
+      } else if (diagnosticNotes.includes("school_found_without_assigned_products")) {
+        reply = "That school is registered in our system, but its school-specific uniform products haven't been listed yet. We can still help with samples and a quotation.";
+      } else if (diagnosticNotes.includes("school_found_with_assigned_products") && cards.some((card) => card.type === "products")) {
+        reply = "I found the uniforms listed for that school. Please view the product cards below, and tell me which item, size or price you'd like to know about.";
+      } else {
+        reply = "Sorry, I couldn't complete that search just now. Please rephrase your question or contact our team on WhatsApp 0726 075 180.";
+      }
+    }
   } catch (e) {
     failed = true;
     const err = e as { statusCode?: number; message?: string; responseBody?: string };
