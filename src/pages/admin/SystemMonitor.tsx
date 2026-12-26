@@ -36,7 +36,6 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { SecurityMonitorPanel } from '@/components/admin/SecurityMonitorPanel';
-import { ChatbotAnalytics } from '@/components/admin/ChatbotAnalytics';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -614,10 +613,6 @@ export default function AdminSystemMonitor() {
               <span className="hidden sm:inline">Docs</span>
             </TabsTrigger>
           </TabsList>
-
-          <TabsContent value="chatbot" className="space-y-4">
-            <ChatbotAnalytics />
-          </TabsContent>
 
           {/* Status Tab */}
           <TabsContent value="status" className="space-y-4">
