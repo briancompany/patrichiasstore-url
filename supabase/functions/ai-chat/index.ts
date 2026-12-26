@@ -627,7 +627,8 @@ Deno.serve(async (req) => {
         return {
           school_found: school ? Boolean(resolvedSchool) : null,
           school_name: resolvedSchool?.name ?? null,
-          school_has_assigned_products: schoolHasAssignedProducts,\n          requested_product_found: requestedProductFound,\n          products: products.map(({ image: _i, ...rest }) => rest),
+          school_has_assigned_products: schoolHasAssignedProducts,
+          requested_product_found: requestedProductFound,\n          products: products.map(({ image: _i, ...rest }) => rest),
           requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
           exact_match_found: exactMatches.length > 0,
           note: school && schoolHasAssignedProducts && !requestedProductFound
