@@ -296,6 +296,39 @@ export type Database = {
           },
         ]
       }
+      chat_product_visual_attributes: {
+        Row: {
+          analyzed_at: string
+          colors: string[]
+          image_url: string
+          patterns: string[]
+          product_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          analyzed_at?: string
+          colors?: string[]
+          image_url: string
+          patterns?: string[]
+          product_id: string
+        }
+        Update: {
+          analyzed_at?: string
+          colors?: string[]
+          image_url?: string
+          patterns?: string[]
+          product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_product_visual_attributes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_sessions: {
         Row: {
           created_at: string
@@ -954,8 +987,12 @@ export type Database = {
           created_at: string
           garment_type: string
           id: string
+          metres_used: number
           quantity: number
           record_id: string
+          sticker_printing: boolean
+          sticker_quantity: number
+          sticker_unit_cost: number
           unit_price: number
         }
         ComputedFields: never
@@ -963,16 +1000,24 @@ export type Database = {
           created_at?: string
           garment_type: string
           id?: string
+          metres_used?: number
           quantity: number
           record_id: string
+          sticker_printing?: boolean
+          sticker_quantity?: number
+          sticker_unit_cost?: number
           unit_price: number
         }
         Update: {
           created_at?: string
           garment_type?: string
           id?: string
+          metres_used?: number
           quantity?: number
           record_id?: string
+          sticker_printing?: boolean
+          sticker_quantity?: number
+          sticker_unit_cost?: number
           unit_price?: number
         }
         Relationships: [
