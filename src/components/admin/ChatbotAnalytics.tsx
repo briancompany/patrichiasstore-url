@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 type ChatSession = {
   id: string; created_at: string; updated_at: string; message_count: number;
   resolved: boolean; lead_captured: boolean; phone_hash: string | null; language: string | null;
+  customer?: { name: string | null; phone: string | null; email: string | null; school: string | null };
 };
 type ChatMessage = {
   id: string; session_id: string; role: 'user' | 'assistant'; content: string;
@@ -41,11 +42,34 @@ export function ChatbotAnalytics() {
   const sessionsQ = useQuery({
     queryKey: ['chatbot-admin-sessions'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('chat_sessions')
-        .select('id, created_at, updated_at, message_count, resolved, lead_captured, phone_hash, language')
-        .gt('message_count', 0).order('updated_at', { ascending: false }).limit(250);
-      if (error) throw error;
-      return (data ?? []) as ChatSession[];
+      const all: ChatSession[] = [];
+      let from = 0;
+      const pageSize = 1000;
+      while (true) {
+        const { data, error } = await supabase.from('chat_sessions')
+          .select('id, created_at, updated_at, message_count, resolved, lead_captured, phone_hash, language')
+          .gt('message_count', 0).order('updated_at', { ascending: false }).range(from, from + pageSize - 1);
+        if (error) throw error;
+        const page = (data ?? []) as ChatSession[];
+        all.push(...page);
+        if (page.length < pageSize) break;
+        from += pageSize;
+      }
+      const ids = all.map((session) => session.id);
+      if (ids.length) {
+        const { data: leads, error } = await supabase.from('chat_leads')
+          .select('session_id, name, phone, email, school')
+          .in('session_id', ids).order('created_at', { ascending: true });
+        if (error) throw error;
+        const firstLead = new Map<string, NonNullable<ChatSession['customer']>>();
+        (leads ?? []).forEach((lead) => {
+          if (lead.session_id && !firstLead.has(lead.session_id)) {
+            firstLead.set(lead.session_id, { name: lead.name, phone: lead.phone, email: lead.email, school: lead.school });
+          }
+        });
+        all.forEach((session) => { session.customer = firstLead.get(session.id); });
+      }
+      return all;
     },
     refetchInterval: 30000,
   });
@@ -110,7 +134,7 @@ export function ChatbotAnalytics() {
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return sessions;
-    return sessions.filter((s) => s.id.toLowerCase().includes(q) || s.language?.toLowerCase().includes(q) || format(new Date(s.updated_at), 'PPp').toLowerCase().includes(q));
+    return sessions.filter((s) => s.id.toLowerCase().includes(q) || s.language?.toLowerCase().includes(q) || s.customer?.name?.toLowerCase().includes(q) || s.customer?.phone?.toLowerCase().includes(q) || s.customer?.email?.toLowerCase().includes(q) || s.customer?.school?.toLowerCase().includes(q) || format(new Date(s.updated_at), 'PPp').toLowerCase().includes(q));
   }, [sessions, filter]);
   const selected = sessions.find((s) => s.id === selectedId);
   const metrics = metricsQ.data;
@@ -182,6 +206,7 @@ export function ChatbotAnalytics() {
                   <span>{s.message_count} messages</span><span>·</span><span>{s.language || 'Language unknown'}</span>
                   {s.lead_captured && <Badge variant="outline">Details submitted</Badge>}
                 </div>
+                {s.customer && <p className="mt-1 truncate text-xs font-medium text-foreground">{s.customer.name || 'Customer'}{s.customer.phone ? ` · ${s.customer.phone}` : ''}</p>}
                 <p className="mt-1 truncate font-mono text-[10px] text-muted-foreground">{s.id}</p>
               </button>
             ))}
@@ -217,7 +242,7 @@ export function ChatbotAnalytics() {
                           <span>{format(new Date(m.created_at), 'PPp')}</span>
                         </div>
                         <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.content}</div>
-                        {Array.isArray(m.meta?.cards) && <p className="mt-2 text-[10px] text-muted-foreground">This message also included a product, order or contact card.</p>}
+                        {Array.isArray(m.meta?.cards) && <details className="mt-2 text-xs text-muted-foreground"><summary className="cursor-pointer">View attached cards</summary><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-background p-2 text-[10px]">{JSON.stringify(m.meta?.cards, null, 2)}</pre></details>}
                       </div>
                       <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive" title="Permanently delete message" onClick={() => void deleteMessage(m.id)}><Trash2 className="h-4 w-4" /></Button>
                     </div>
