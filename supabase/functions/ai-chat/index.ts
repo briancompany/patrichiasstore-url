@@ -84,7 +84,6 @@ function detectColors(value: string): string[] {
   for (const item of found) if (!chosen.some(x => x.color === item.color || (item.start < x.end && item.end > x.start))) chosen.push(item);
   return [...new Set(chosen.map(x => x.color))];
 }
-function detectColor(value: string): string | null { return detectColors(value)[0] ?? null; }
 const PATTERN_ALIASES: Record<string, string[]> = {
   plain: ['plain','solid','no stripes','without stripes','bila mistari','rangi moja'],
   striped: ['stripe','stripes','striped','with stripe','with stripes','mistari'],
@@ -502,7 +501,6 @@ Deno.serve(async (req) => {
           const batch = visualCandidates.slice(i, i + 4);
           visualResults.push(...await Promise.all(batch.map(async (p) => ({ id: p.id, attributes: await detectImageAttributes(String(p.id), p.image_url) }))));
         }
-        const visualById = new Map(visualResults.map((item) => [item.id, item.attributes]));
         const visualMatchIds = new Set(visualResults.filter(({ attributes }) => requestedColors.every((c) => attributes.colors.includes(c)) && requestedPatterns.every((pattern) => attributes.patterns.includes(pattern))).map((item) => item.id));
         const exactIds = new Set([...metadataMatchIds, ...visualMatchIds]);
         const exactMatches = candidates.filter((p) => exactIds.has(p.id));
