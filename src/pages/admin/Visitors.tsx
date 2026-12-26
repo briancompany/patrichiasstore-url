@@ -15,6 +15,7 @@ import {
   ChevronRight, ArrowLeft, TrendingDown, Zap, Phone, Radio,
 } from 'lucide-react';
 import { format, subHours } from 'date-fns';
+import { ChatbotAnalytics } from '@/components/admin/ChatbotAnalytics';
 
 const RANGES = [
   { value: '24h', label: 'Last 24 hours', hours: 24 },
@@ -262,6 +263,7 @@ export default function Visitors() {
             <TabsTrigger value="clicks">Click Map</TabsTrigger>
             <TabsTrigger value="visitors">Visitors</TabsTrigger>
             <TabsTrigger value="vnb">Didn't Buy</TabsTrigger>
+            <TabsTrigger value="chatbot" className="gap-1.5"><MessageSquare className="h-3.5 w-3.5" />Chatbot Inbox</TabsTrigger>
           </TabsList>
 
           {/* ================= OVERVIEW ================= */}
@@ -567,6 +569,11 @@ export default function Visitors() {
                 </div>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* ================= CHATBOT INBOX ================= */}
+          <TabsContent value="chatbot" className="mt-3 w-full min-w-0">
+            <ChatbotAnalytics />
           </TabsContent>
         </Tabs>
       </div>

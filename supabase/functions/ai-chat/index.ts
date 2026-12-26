@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { generateObject, generateText, tool, stepCountIs } from "npm:ai@5";
 import { createGroq } from "npm:@ai-sdk/groq@2";
 import { z } from "npm:zod@3.25.76";
+import { sendGmail } from "../_shared/gmail.ts";
 
 const MODEL = "openai/gpt-oss-120b"; // Current Groq production model configured for Patrichia chat.
 const STORE_PHONE = "254726075180";
@@ -66,21 +67,33 @@ function normalizeColor(value: string | null | undefined): string | null {
   const direct = COLOR_ALIASES.find(({ alias }) => normalized === alias);
   return direct?.canonical ?? null;
 }
-function detectColor(value: string): string | null {
-  const normalized = " " + String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
-  const matches: { canonical: string; index: number; length: number }[] = [];
+function detectColors(value: string): string[] {
+  const normalized = ' ' + String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const found: { color: string; start: number; end: number; length: number }[] = [];
   for (const { canonical, alias } of COLOR_ALIASES) {
-    const term = " " + alias.replace(/[^a-z0-9]+/g, " ").trim() + " ";
-    const index = normalized.lastIndexOf(term);
-    if (index >= 0) matches.push({ canonical, index, length: term.length });
+    const term = ' ' + alias.replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    let from = 0; let index = normalized.indexOf(term, from);
+    while (index >= 0) { found.push({ color: canonical, start: index, end: index + term.length, length: term.length }); from = index + term.length; index = normalized.indexOf(term, from); }
   }
-  for (const [swahili, canonical] of Object.entries(SW)) {
-    const term = " " + swahili + " ";
-    const index = normalized.lastIndexOf(term);
-    if (index >= 0) matches.push({ canonical, index, length: term.length });
+  for (const [word, canonical] of Object.entries(SW)) {
+    const term = ' ' + word + ' '; let from = 0; let index = normalized.indexOf(term, from);
+    while (index >= 0) { found.push({ color: canonical, start: index, end: index + term.length, length: term.length }); from = index + term.length; index = normalized.indexOf(term, from); }
   }
-  matches.sort((a, b) => b.index - a.index || b.length - a.length);
-  return matches[0]?.canonical ?? null;
+  found.sort((a,b) => a.start - b.start || b.length - a.length);
+  const chosen: typeof found = [];
+  for (const item of found) if (!chosen.some(x => x.color === item.color || (item.start < x.end && item.end > x.start))) chosen.push(item);
+  return [...new Set(chosen.map(x => x.color))];
+}
+const PATTERN_ALIASES: Record<string, string[]> = {
+  plain: ['plain','solid','no stripes','without stripes','bila mistari','rangi moja'],
+  striped: ['stripe','stripes','striped','with stripe','with stripes','mistari'],
+  checked: ['checked','checkered','checks','plaid','tartan'],
+  dotted: ['dot','dots','dotted','polka dot'],
+  patterned: ['patterned','printed','design'],
+};
+function detectPatterns(value: string): string[] {
+  const normalized = ' ' + String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  return Object.entries(PATTERN_ALIASES).filter(([, aliases]) => aliases.some(alias => normalized.includes(' ' + alias.replace(/[^a-z0-9]+/g, ' ').trim() + ' '))).map(([key]) => key);
 }
 function colorShades(c: string): string[] {
   const base = normalizeColor(c) ?? c.toLowerCase().replace(/[^a-z -]/g, "").trim();
@@ -93,51 +106,119 @@ function containsColor(value: string, terms: string[]): boolean {
 
 // Best-effort visual fallback. Cache by product + image URL in each warm Edge
 // Function instance so repeat customer searches do not repeatedly analyse photos.
-const visualColorCache = new Map<string, { colors: string[]; expiresAt: number }>();
-const VISUAL_COLOR_MODEL = "qwen/qwen3.8-27b";
-async function detectImageColors(productId: string, imageUrl: string): Promise<string[]> {
-  if (!imageUrl || !imageUrl.startsWith("https://")) return [];
-  const cacheKey = productId + ":" + imageUrl;
+type VisualAttributes = { colors: string[]; patterns: string[]; verified: boolean };
+const visualColorCache = new Map<string, { value: VisualAttributes; expiresAt: number }>();
+const VISUAL_COLOR_MODEL = 'qwen/qwen3.8-27b';
+async function detectImageAttributes(productId: string, imageUrl: string): Promise<VisualAttributes> {
+  const empty: VisualAttributes = { colors: [], patterns: [], verified: false };
+  if (!imageUrl || !imageUrl.startsWith('https://')) return empty;
+  const cacheKey = productId + ':' + imageUrl;
   const cached = visualColorCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.colors;
-  const apiKey = Deno.env.get("GROQ_API_KEY");
-  if (!apiKey) return [];
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  // Persist image analysis across Edge Function cold starts; re-analyse only when
+  // the product image URL changes or the cached result becomes stale.
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    const { data: stored } = await admin.from('chat_product_visual_attributes')
+      .select('image_url, colors, patterns, analyzed_at')
+      .eq('product_id', productId).maybeSingle();
+    if (stored?.image_url === imageUrl && Date.now() - new Date(stored.analyzed_at).getTime() < 30 * 24 * 60 * 60 * 1000) {
+      const value: VisualAttributes = {
+        colors: Array.isArray(stored.colors) ? stored.colors : [],
+        patterns: Array.isArray(stored.patterns) ? stored.patterns : [],
+        verified: (stored.colors?.length ?? 0) > 0 || (stored.patterns?.length ?? 0) > 0,
+      };
+      visualColorCache.set(cacheKey, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+      return value;
+    }
+  } catch (error) {
+    console.warn('persistent visual cache unavailable; using bounded live analysis', String(error).slice(0, 160));
+  }
+  const apiKey = Deno.env.get('GROQ_API_KEY');
+  if (!apiKey) return empty;
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: VISUAL_COLOR_MODEL,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: "Identify only the clearly visible main garment/product colours in this product photo. Ignore background, labels, text and lighting effects. Return JSON only: {\"colors\":[\"canonical colour names\"]}. Use simple names such as black, white, grey, blue, navy, red, maroon, green, brown, khaki, yellow, gold, purple, orange or pink. If the garment colour is unclear, return an empty array. Do not guess." },
-            { type: "image_url", image_url: { url: imageUrl } },
-          ],
-        }],
-        temperature: 0,
-        max_completion_tokens: 100,
-        response_format: { type: "json_object" },
+        messages: [{ role: 'user', content: [
+          { type: 'text', text: 'Inspect the garment itself, not its background. Return JSON only with colors (all clearly visible garment colours) and patterns (only clearly visible: plain, striped, checked, dotted, patterned). Do not infer hidden details or guess. Use canonical simple colour names. If uncertain, return empty arrays.' },
+          { type: 'image_url', image_url: { url: imageUrl } },
+        ] }],
+        temperature: 0, max_completion_tokens: 120, response_format: { type: 'json_object' },
       }),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) return [];
+    if (!response.ok) return empty;
     const payload = await response.json();
     const content = payload?.choices?.[0]?.message?.content;
-    const parsed = JSON.parse(typeof content === "string" ? content : "{}");
-    const colors: string[] = [];
-    if (Array.isArray(parsed.colors)) {
-      for (const value of parsed.colors as unknown[]) {
-        const normalized = normalizeColor(String(value));
-        if (normalized && !colors.includes(normalized)) colors.push(normalized);
-      }
+    const parsed = JSON.parse(typeof content === 'string' ? content : '{}');
+    const colors = [...new Set((Array.isArray(parsed.colors) ? parsed.colors : []).map((v: unknown) => normalizeColor(String(v))).filter(Boolean))] as string[];
+    const patterns: string[] = [...new Set<string>((Array.isArray(parsed.patterns) ? parsed.patterns : []).map((v: unknown) => String(v).toLowerCase()).filter((v: string) => Object.hasOwn(PATTERN_ALIASES, v)) as string[])];
+    const value: VisualAttributes = { colors, patterns, verified: colors.length > 0 || patterns.length > 0 };
+    visualColorCache.set(cacheKey, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    try {
+      const { error: cacheWriteError } = await admin.from('chat_product_visual_attributes').upsert({
+        product_id: productId, image_url: imageUrl, colors, patterns, analyzed_at: new Date().toISOString(),
+      }, { onConflict: 'product_id' });
+      if (cacheWriteError) console.warn('could not persist product visual attributes', cacheWriteError.message);
+    } catch (error) {
+      console.warn('could not persist product visual attributes', String(error).slice(0, 160));
     }
-    visualColorCache.set(cacheKey, { colors, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
-    return colors;
-  } catch (error) {
-    console.warn("visual product colour analysis unavailable", String(error).slice(0, 180));
-    return [];
+    return value;
+  } catch (error) { console.warn('visual product attribute analysis unavailable', String(error).slice(0, 180)); return empty; }
+}
+function escapeHtml(value: string): string {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case "&": return "&amp;";
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case '"': return "&quot;";
+      case "'": return "&#39;";
+      default: return ch;
+    }
+  });
+}
+
+async function notifyStoreLead(input: {
+  kind: string; name?: string | null; phone?: string | null; email?: string | null;
+  school?: string | null; interest: string; sessionId: string;
+}): Promise<boolean> {
+  const recipient = Deno.env.get("GMAIL_USER");
+  if (!recipient) {
+    console.error("Chat lead saved, but GMAIL_USER is not configured for the store alert.");
+    return false;
   }
+  const rows = [
+    ["Request type", input.kind],
+    ["Customer", input.name || "Not provided"],
+    ["Phone", input.phone || "Not provided"],
+    ["Customer email", input.email || "Not provided"],
+    ["School", input.school || "Not provided"],
+    ["Interest", input.interest],
+    ["Conversation", input.sessionId],
+    ["Received", new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) + " (Nairobi)"],
+  ];
+  const htmlRows = rows.map(([label, value]) =>
+    `<tr><th align="left" style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(label)}</th><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(value)}</td></tr>`
+  ).join("");
+  const message = {
+    to: recipient,
+    subject: `New Patrichia chatbot enquiry — ${input.kind}`,
+    text: rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
+    html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
+  };
+  let lastError = "unknown email delivery error";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const result = await sendGmail(message);
+      if (result.success) return true;
+      lastError = result.error ?? lastError;
+    } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+  }
+  console.error("Chat lead email alert failed after 3 attempts:", lastError.slice(0, 240));
+  return false;
 }
 
 function sanitize(input: string, max = MAX_INPUT): string {
@@ -179,7 +260,7 @@ RULES:
 - If a customer shows interest but doesn't finish, politely ask for their name and phone and call capture_lead.
 - When a customer shares their phone number, call remember_customer.
 - When the customer's question is fully answered, call mark_resolved.
-- COLOURS: when a colour is mentioned ("grey fleece", "maroon sweater"), pass it as color to search_products. Describe each item's colours/stripes from colours_and_details (e.g. "red tie with white stripes"), and list sizes and price per size. If they mention a size, say whether it's available; if not, offer the nearest sizes.
+- COLOURS & PATTERNS: identify every requested colour, including accent/stripe colours (for example, white socks with red stripes or a navy sweater with a red stripe). Pass the full request to search_products. Respect plain/solid, striped, checked and dotted requests. Only describe an item as an exact match when requested attributes are verified by catalogue metadata or product-image analysis. If exact_match_found is false, describe returned products as alternatives and clearly state that requested colours or patterns are unverified. Never infer stock, colour or pattern from a vague photo. List only actual sizes and prices returned by the catalogue.
 - SHORT STOCK: if the customer wants more pieces than are in stock (or it's sold out), say how many are available and ask how many they need in total. Before calling prepare_order for a short-stock order, collect the customer's full name and phone number; ask for an email too if they want email follow-up. Then call prepare_order with the full quantity and those contact details. The special-order request is sent to Admin immediately, even before checkout/payment. Offer back_in_stock_alert if they'd rather wait.
 - MATCHING: after a customer picks an item, call suggest_matching_items once and briefly offer 1-3 matching pieces (tie, socks, shirt…). For "complete uniform", list one of each type with a total.
 - SIZING: if unsure of size, ask the child's age, class or height and call size_guide.
@@ -347,11 +428,13 @@ Deno.serve(async (req) => {
 
   const started = Date.now();
   const toolsUsed = new Set<string>();
+  const diagnosticNotes: string[] = [];
   const schoolsQueried = new Set<string>();
   const cards: Record<string, unknown>[] = [];
   let phoneHash: string | null = session.phone_hash;
   let resolved = session.resolved;
   let leadCaptured = session.lead_captured;
+  let specialOrderEmailAlertSent: boolean | null = null;
   const memory = await loadMemory(deviceHash);
 
   const tools = {
@@ -368,81 +451,81 @@ Deno.serve(async (req) => {
     }),
     search_products: tool({
       description:
-        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school, uniform type, structured product colours, legacy descriptions or text. Match requested colours and recognised shade aliases.",
+        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school and uniform type. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
       inputSchema: z.object({
         text: z.string().nullable().describe("Words in the product name/description, e.g. sweater, stripe"),
         school: z.string().nullable().describe("School name, or null for general uniforms"),
         type: z
           .enum(["tshirt", "shirts", "tracksuit", "socks", "shorts", "trousers", "skirt", "sweater", "tie", "dress", "fleece_jacket", "other"])
           .nullable(),
-        color: z.string().nullable().describe("Colour the customer asked for, e.g. grey, maroon, navy"),
+        color: z.string().nullable().describe("Any main colour requested; the original message is also parsed for additional colours and stripe colours"),
         size: z.string().nullable().describe("Size the customer mentioned, or null"),
       }),
       execute: async ({ text: t, school, type, color, size }) => {
         toolsUsed.add("search_products");
         let q = admin.from("products").select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)").limit(100);
-        // Recover the requested colour from the original customer message as well as
-        // the model's tool arguments, so a missed tool argument cannot drop the filter.
-        const requestedColor = normalizeColor(color) ?? detectColor(`${text} ${t ?? ""}`);
+        // Extract all requested colours and patterns from the original message as well as tool arguments.
+        const requestedColors = [...new Set([...detectColors(String(text) + ' ' + String(t ?? '') + ' ' + String(color ?? '')), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
+        const requestedPatterns = detectPatterns(String(text) + ' ' + String(t ?? ''));
         if (t) {
           let textSearch = sanitize(t, 60);
-          // Match colour separately against structured colours, names and descriptions.
-          if (requestedColor) {
-            const colourWords = new Set(colorShades(requestedColor).flatMap((shade) => shade.split(/\s+/)));
-            textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase())).join(" ");
-          }
-          const w = textSearch.replace(/[%_,()]/g, "").trim().replace(/\s+/g, " ");
-          if (w) q = q.or(`name.ilike.%${w}%,description.ilike.%${w}%`);
+          const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\s+/))));
+          const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().map((word) => word.toLowerCase()));
+          const fillerWords = new Set(['with','and','for','the','a','an','of','in','on','plain','solid']);
+          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase()) && !fillerWords.has(word.toLowerCase())).join(' ');
+          const w = textSearch.replace(/[%_,()]/g, '').trim().replace(/\s+/g, ' ');
+          if (w) q = q.or('name.ilike.%' + w + '%,description.ilike.%' + w + '%');
         }
-        if (type) q = q.eq("type", type);
+        if (type) q = q.eq('type', type);
         if (school) {
-          const s = sanitize(school, 80);
-          schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from("schools").select("id").ilike("name", `%${s.replace(/[%_]/g, "")}%`).limit(5);
+          const s = sanitize(school, 80); schoolsQueried.add(s.toLowerCase());
+          const { data: sc } = await admin.from('schools').select('id').ilike('name', '%' + s.replace(/[%_]/g, '') + '%').limit(5);
           const sIds = (sc ?? []).map((x) => x.id);
-          if (!sIds.length) return { products: [], note: "School not found; general products are available." };
-          q = q.in("school_id", sIds);
+          if (!sIds.length) return { products: [], note: 'School not found; general products are available.' };
+          q = q.in('school_id', sIds);
         }
         const { data: rawProducts, error } = await q;
-        if (error) throw new Error("product lookup failed");
-        const shades = requestedColor ? colorShades(requestedColor) : [];
+        if (error) { diagnosticNotes.push('product_catalog_query_failed'); throw new Error('product lookup failed'); }
         const candidates = rawProducts ?? [];
-        let data = candidates;
-        if (requestedColor) {
-          const metadataMatches = candidates.filter((p) => {
-            const colourText = [p.name, p.description ?? "", ...((p.colors as string[] | null) ?? [])].join(" ");
-            return containsColor(colourText, shades);
-          });
-          const metadataMatchIds = new Set(metadataMatches.map((p) => p.id));
-          // Only inspect a small number of unmatched catalogue photos; metadata remains
-          // authoritative when present, and image analysis is a fallback for missing colours.
-          const visualCandidates = candidates
-            .filter((p) => !metadataMatchIds.has(p.id) && typeof p.image_url === "string" && p.image_url.startsWith("https://"))
-            .slice(0, 3);
-          const visualResults = await Promise.all(visualCandidates.map(async (p) => ({
-            id: p.id,
-            matches: containsColor((await detectImageColors(String(p.id), p.image_url)).join(" "), shades),
-          })));
-          const visualMatchIds = new Set(visualResults.filter((p) => p.matches).map((p) => p.id));
-          data = candidates.filter((p) => metadataMatchIds.has(p.id) || visualMatchIds.has(p.id));
+        const describe = (p: (typeof candidates)[number]) => [p.name, p.description ?? '', ...((p.colors as string[] | null) ?? [])].join(' ');
+        const matchesMetadata = (p: (typeof candidates)[number]) => {
+          const info = describe(p);
+          return requestedColors.every((c) => containsColor(info, colorShades(c))) && requestedPatterns.every((pattern) => detectPatterns(info).includes(pattern));
+        };
+        const metadataMatches = candidates.filter(matchesMetadata);
+        const metadataMatchIds = new Set(metadataMatches.map((p) => p.id));
+        const needsVisualCheck = requestedColors.length > 0 || requestedPatterns.length > 0;
+        // Only inspect a bounded set of relevant products with missing/incomplete metadata.
+        const visualCandidates = needsVisualCheck ? candidates.filter((p) => !metadataMatchIds.has(p.id) && typeof p.image_url === 'string' && p.image_url.startsWith('https://')).slice(0, 8) : [];
+        const visualResults: { id: string; attributes: VisualAttributes }[] = [];
+        for (let i = 0; i < visualCandidates.length; i += 4) {
+          const batch = visualCandidates.slice(i, i + 4);
+          visualResults.push(...await Promise.all(batch.map(async (p) => ({ id: p.id, attributes: await detectImageAttributes(String(p.id), p.image_url) }))));
         }
-        data = data.slice(0, 8);
-        const { data: flash } = await admin.rpc("get_active_flash_sales");
+        if (visualResults.some(({ attributes }) => !attributes.verified)) diagnosticNotes.push('some_product_images_could_not_be_verified');
+        const visualMatchIds = new Set(visualResults.filter(({ attributes }) => requestedColors.every((c) => attributes.colors.includes(c)) && requestedPatterns.every((pattern) => attributes.patterns.includes(pattern))).map((item) => item.id));
+        const exactIds = new Set([...metadataMatchIds, ...visualMatchIds]);
+        const exactMatches = candidates.filter((p) => exactIds.has(p.id));
+        if (needsVisualCheck && exactMatches.length === 0) diagnosticNotes.push('no_verified_exact_colour_pattern_match');
+        // When nothing can be verified, show relevant alternatives without claiming an exact match.
+        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 8);        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
-        const products = (data ?? []).map((p) => {
+        const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
+          const metadataVerified = matchesMetadata(p);
+          const visualVerified = visualMatchIds.has(p.id);
           return {
-            id: p.id,
-            name: p.name,
-            type: p.type,
+            id: p.id, name: p.name, type: p.type,
             colours: (p.colors as string[] | null) ?? [],
-            colours_and_details: (p.description ?? "").slice(0, 160),
+            colours_and_details: (p.description ?? "").slice(0, 200),
             school: (p.schools as { name?: string } | null)?.name ?? "General",
             in_stock: p.in_stock && p.stock_quantity > 0,
             stock: p.stock_quantity,
             flash_sale_price: fmap.get(p.id) ?? null,
             sizes,
             requested_size_available: size ? sizes.some((s) => s.size.toLowerCase() === size.toLowerCase()) : null,
+            requested_attributes_verified: !needsVisualCheck || metadataVerified || visualVerified,
+            match_basis: metadataVerified ? "catalogue metadata" : visualVerified ? "product image" : "alternative; requested attributes unverified",
             image: p.image_url,
           };
         });
@@ -458,7 +541,13 @@ Deno.serve(async (req) => {
         }
         return {
           products: products.map(({ image: _i, ...rest }) => rest),
-          note: products.length ? "Photos of the top matches are shown to the customer." : "No exact catalogue match. Do not claim the requested colour is available; offer to check other colours or a special order.",
+          requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
+          exact_match_found: exactMatches.length > 0,
+          note: exactMatches.length
+            ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
+            : products.length
+              ? "No exact match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
+              : "No relevant catalogue item found. Do not claim availability; offer a custom enquiry or store contact.",
         };
       },
     }),
@@ -560,7 +649,10 @@ Deno.serve(async (req) => {
         if (error) throw new Error("alert save failed");
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true, note: "Our team will contact them when it's restocked." };
+        const emailAlertSent = await notifyStoreLead({
+          kind: "Back-in-stock alert", name, phone: p, interest: `Back-in-stock: ${product_name}${size ? ` size ${size}` : ""}`, sessionId: session.id,
+        });
+        return { ok: true, email_alert_sent: emailAlertSent, note: "The request has been saved for the store team." };
       },
     }),
     prepare_order: tool({
@@ -654,9 +746,15 @@ Deno.serve(async (req) => {
                 interest: sanitize(combinedInterest, 2000),
               }).eq("id", existingLead.id)
             : await admin.from("chat_leads").insert({ ...leadPayload, session_id: session.id });
-          if (leadWrite.error) throw new Error("special-order notification could not be saved");
+          if (leadWrite.error) throw new Error("special-order request could not be saved");
+          const emailAlertSent = await notifyStoreLead({
+            kind: "Special order", name: contactName, phone: contactPhone, email: contactEmail,
+            interest: leadPayload.interest, sessionId: session.id,
+          });
+          specialOrderEmailAlertSent = emailAlertSent;
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
+          if (!emailAlertSent) console.error("Special-order request saved, but store email alert was not delivered.");
         }
         if (lines.length) {
           const total = lines.reduce((a, l) => a + l.price, 0);
@@ -669,8 +767,9 @@ Deno.serve(async (req) => {
           lines: lines.map((l) => ({ name: l.product.name, size: l.selectedSize, quantity: l.quantity, line_total: l.price })),
           problems,
           special_order: specialOrder,
+          admin_email_alert_sent: specialOrderEmailAlertSent,
           next_step: specialOrder.length
-            ? "Some pieces are short in stock. Explain how many are available now, that the rest is a SPECIAL ORDER, and that the admin has been notified immediately and will contact them using the details they shared. Then tell them to tap 'Continue to payment'."
+            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check admin_email_alert_sent: only say the store has been emailed if it is true. If false, say the request was saved but the email alert could not be delivered, and offer the store WhatsApp contact. Then tell them to tap 'Continue to payment'."
             : "Tell the customer to tap 'Continue to payment' below to enter delivery details and pay via Pesapal/M-Pesa.",
         };
       },
@@ -744,9 +843,13 @@ Deno.serve(async (req) => {
           interest: sanitize(interest, 500),
         });
         if (error) throw new Error("lead save failed");
+        const emailAlertSent = await notifyStoreLead({
+          kind: "General enquiry", name, phone: p, school,
+          interest: sanitize(interest, 500), sessionId: session.id,
+        });
         if (p) phoneHash = await hash("phone:" + p);
         leadCaptured = true;
-        return { ok: true };
+        return { ok: true, email_alert_sent: emailAlertSent };
       },
     }),
     whatsapp_handoff: tool({
@@ -804,7 +907,7 @@ Deno.serve(async (req) => {
     phone_hash: phoneHash,
     query_preview: maskPhones(text).slice(0, 200),
     response_ms: responseMs,
-    tools_used: [...toolsUsed],
+    tools_used: [...toolsUsed, ...diagnosticNotes.map((note) => 'diagnostic:' + note)],
     schools_queried: [...schoolsQueried].filter(Boolean).slice(0, 10),
     failed,
     error: errMsg ? maskPhones(errMsg) : null,
