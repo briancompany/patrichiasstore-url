@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { format, formatDistanceToNow } from 'date-fns';
-import { Loader2, RefreshCw, Trash2, MessageSquare, Search, Clock, UserRound, AlertTriangle, Sparkles, Send, ChevronRight, MessagesSquare } from 'lucide-react';
+import { Loader2, RefreshCw, Trash2, MessageSquare, Search, UserRound, AlertTriangle, Sparkles, ChevronRight, MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
 type ChatSession = {
