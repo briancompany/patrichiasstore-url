@@ -608,7 +608,7 @@ Deno.serve(async (req) => {
             stock: p.stock_quantity,
             flash_sale_price: fmap.get(p.id) ?? null,
             sizes,
-            requested_size_available: size ? sizes.some((s) => s.size.toLowerCase() === size.toLowerCase()) : null,
+            requested_size_available: size ? sizes.some((s: { size: string; price: number }) => s.size.toLowerCase() === size.toLowerCase()) : null,
             requested_attributes_verified: !needsVisualCheck || metadataVerified || visualVerified,
             match_basis: metadataVerified ? "catalogue metadata" : visualVerified ? "product image" : "alternative; requested attributes unverified",
             image: p.image_url,
@@ -620,7 +620,7 @@ Deno.serve(async (req) => {
             type: "products",
             items: withImg.map((p) => ({
               id: p.id, name: p.name, image: p.image, inStock: p.in_stock,
-              price: p.flash_sale_price ?? (p.sizes.length ? Math.min(...p.sizes.map((s) => s.price)) : null),
+              price: p.flash_sale_price ?? (p.sizes.length ? Math.min(...p.sizes.map((s: { size: string; price: number }) => s.price)) : null),
             })),
           });
         }
