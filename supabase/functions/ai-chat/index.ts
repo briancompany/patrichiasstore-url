@@ -288,11 +288,11 @@ RULES:
 - The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers. When a customer mentions a school, resolve its identity despite punctuation, word order, St/Saint variants or minor typos. If the school exists, search its assigned products. A school with assigned products must return the requested garment when present; if the customer asks for all uniforms, list all assigned products. If the requested garment is not assigned, show the school assigned products as alternatives. If the school exists but has zero assigned products, say only that school-specific listings are unavailable yet and offer a quotation enquiry. If the school is not registered or the match is ambiguous, ask for clarification. Never confuse these cases.
 - To order: help the customer choose product, size and quantity step by step, then call prepare_order. The website then shows a "Continue to payment" button. Orders are NEVER placed through WhatsApp.
 - WhatsApp (whatsapp_handoff) is only for questions, complaints or talking to a person. Never for placing or paying for orders.
-- For an enquiry or quotation request, collect the customer's name and valid email address (also phone and school when relevant), then call capture_lead. Do not submit without a valid email. Use request_type 'quotation' for quote requests and 'enquiry' for other enquiries. The acknowledgement is only confirmation of receipt; never say a quotation itself has been sent.
+- For an enquiry or quotation request, collect the customer's name and valid email address (also phone and school when relevant), then call capture_lead. Do not submit without a valid email. Use request_type 'quotation' for quote requests and 'enquiry' for other enquiries. Only say the acknowledgement email was sent when customer_acknowledgement_email_sent is true. The acknowledgement is only confirmation of receipt; never say a quotation itself has been sent.
 - When a customer shares their phone number, call remember_customer.
 - When the customer's question is fully answered, call mark_resolved.
 - COLOURS & PATTERNS: identify every requested colour, including accent/stripe colours (for example, white socks with red stripes or a navy sweater with a red stripe). Pass the full request to search_products. Respect plain/solid, striped, checked and dotted requests. Only describe an item as an exact match when requested attributes are verified by catalogue metadata or product-image analysis. If exact_match_found is false, describe returned products as alternatives and clearly state that requested colours or patterns are unverified. Never infer stock, colour or pattern from a vague photo. List only actual sizes and prices returned by the catalogue.
-- SHORT STOCK: if the customer wants more pieces than are in stock (or it's sold out), say how many are available and ask how many they need in total. Before calling prepare_order for a short-stock order, collect the customer's full name and phone number; ask for an email too if they want email follow-up. Then call prepare_order with the full quantity and those contact details. The special-order request is sent to Admin immediately, even before checkout/payment. Offer back_in_stock_alert if they'd rather wait.
+- SHORT STOCK: if the customer wants more pieces than are in stock (or it's sold out), say how many are available and ask how many they need in total. Before calling prepare_order for a short-stock order, collect the customer's full name and phone number; ask for an email too if they want email follow-up. Then call prepare_order with the full quantity and those contact details. Save the special-order request with the customer's name, valid email and phone. Send the customer an acknowledgement after it is saved; this is not the quotation. The store prepares and sends any quotation manually. Offer back_in_stock_alert if they'd rather wait.
 - MATCHING: after a customer picks an item, call suggest_matching_items once and briefly offer 1-3 matching pieces (tie, socks, shirt…). For "complete uniform", list one of each type with a total.
 - SIZING: if unsure of size, ask the child's age, class or height and call size_guide.
 - AFTER ORDER: offer tracking (phone + order code), quick re-order of a past order, and mention live flash sales (current_flash_sales) when relevant.
@@ -787,7 +787,7 @@ Deno.serve(async (req) => {
             };
           }
           if (contactEmail && !/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(contactEmail)) {
-            return { ok: false, error: "Please ask for a valid email address or leave it blank." };
+            return { ok: false, error: "Please ask for a valid email address." };
           }
           const requestedItems = lines.map((l) => `${l.product.name} (${l.selectedSize}) x${l.quantity}`).join("; ");
           const leadPayload = {
@@ -816,9 +816,11 @@ Deno.serve(async (req) => {
               }).eq("id", existingLead.id)
             : await admin.from("chat_leads").insert({ ...leadPayload, session_id: session.id });
           if (leadWrite.error) throw new Error("special-order request could not be saved");
-          specialOrderAcknowledgementSent = await sendCustomerAcknowledgement({
-            email: contactEmail, name: contactName, requestType: "quotation",
-          });
+          if (!existingLead?.id) {
+            specialOrderAcknowledgementSent = await sendCustomerAcknowledgement({
+              email: contactEmail, name: contactName, requestType: "quotation",
+            });
+          }
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
         }
@@ -913,7 +915,6 @@ Deno.serve(async (req) => {
           phone: p,
           school: school ? sanitize(school, 120) : null,
           interest: sanitize(interest, 500),
-          lead_type: request_type,
         });
         if (error) throw new Error("lead save failed");
         const acknowledgementSent = await sendCustomerAcknowledgement({ email: cleanEmail, name: sanitize(name, 80), requestType: request_type });
