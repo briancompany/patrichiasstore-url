@@ -37,10 +37,18 @@ Deno.serve(async (req) => {
     if (body.action === "delete_message") {
       const messageId = String(body.messageId ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(messageId)) return json({ error: "Invalid message reference." }, 400);
+      const { data: message, error: lookupError } = await admin.from("chat_messages")
+        .select("session_id").eq("id", messageId).maybeSingle();
+      if (lookupError || !message) return json({ error: "Message not found. Refresh the conversation and try again." }, 404);
       const { error } = await admin.from("chat_messages").delete().eq("id", messageId);
       if (error) {
         console.error("chat-admin delete_message failed", error.message);
         return json({ error: "The message could not be deleted. Please refresh and try again." }, 500);
+      }
+      const { count, error: countError } = await admin.from("chat_messages")
+        .select("id", { count: "exact", head: true }).eq("session_id", message.session_id);
+      if (!countError) {
+        await admin.from("chat_sessions").update({ message_count: count ?? 0 }).eq("id", message.session_id);
       }
       return json({ ok: true });
     }
