@@ -153,7 +153,7 @@ async function detectImageAttributes(productId: string, imageUrl: string): Promi
     const content = payload?.choices?.[0]?.message?.content;
     const parsed = JSON.parse(typeof content === 'string' ? content : '{}');
     const colors = [...new Set((Array.isArray(parsed.colors) ? parsed.colors : []).map((v: unknown) => normalizeColor(String(v))).filter(Boolean))] as string[];
-    const patterns = [...new Set((Array.isArray(parsed.patterns) ? parsed.patterns : []).map((v: unknown) => String(v).toLowerCase()).filter((v: string) => Object.hasOwn(PATTERN_ALIASES, v)))];
+    const patterns: string[] = [...new Set<string>((Array.isArray(parsed.patterns) ? parsed.patterns : []).map((v: unknown) => String(v).toLowerCase()).filter((v: string) => Object.hasOwn(PATTERN_ALIASES, v)) as string[])];
     const value: VisualAttributes = { colors, patterns, verified: colors.length > 0 || patterns.length > 0 };
     visualColorCache.set(cacheKey, { value, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
     try {
