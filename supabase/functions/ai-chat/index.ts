@@ -67,21 +67,34 @@ function normalizeColor(value: string | null | undefined): string | null {
   const direct = COLOR_ALIASES.find(({ alias }) => normalized === alias);
   return direct?.canonical ?? null;
 }
-function detectColor(value: string): string | null {
-  const normalized = " " + String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
-  const matches: { canonical: string; index: number; length: number }[] = [];
+function detectColors(value: string): string[] {
+  const normalized = ' ' + String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const found: { color: string; start: number; end: number; length: number }[] = [];
   for (const { canonical, alias } of COLOR_ALIASES) {
-    const term = " " + alias.replace(/[^a-z0-9]+/g, " ").trim() + " ";
-    const index = normalized.lastIndexOf(term);
-    if (index >= 0) matches.push({ canonical, index, length: term.length });
+    const term = ' ' + alias.replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    let from = 0; let index = normalized.indexOf(term, from);
+    while (index >= 0) { found.push({ color: canonical, start: index, end: index + term.length, length: term.length }); from = index + term.length; index = normalized.indexOf(term, from); }
   }
-  for (const [swahili, canonical] of Object.entries(SW)) {
-    const term = " " + swahili + " ";
-    const index = normalized.lastIndexOf(term);
-    if (index >= 0) matches.push({ canonical, index, length: term.length });
+  for (const [word, canonical] of Object.entries(SW)) {
+    const term = ' ' + word + ' '; let from = 0; let index = normalized.indexOf(term, from);
+    while (index >= 0) { found.push({ color: canonical, start: index, end: index + term.length, length: term.length }); from = index + term.length; index = normalized.indexOf(term, from); }
   }
-  matches.sort((a, b) => b.index - a.index || b.length - a.length);
-  return matches[0]?.canonical ?? null;
+  found.sort((a,b) => a.start - b.start || b.length - a.length);
+  const chosen: typeof found = [];
+  for (const item of found) if (!chosen.some(x => x.color === item.color || (item.start < x.end && item.end > x.start))) chosen.push(item);
+  return [...new Set(chosen.map(x => x.color))];
+}
+function detectColor(value: string): string | null { return detectColors(value)[0] ?? null; }
+const PATTERN_ALIASES: Record<string, string[]> = {
+  plain: ['plain','solid','no stripes','without stripes','bila mistari','rangi moja'],
+  striped: ['stripe','stripes','striped','with stripe','with stripes','mistari'],
+  checked: ['checked','checkered','checks','plaid','tartan'],
+  dotted: ['dot','dots','dotted','polka dot'],
+  patterned: ['patterned','printed','design'],
+};
+function detectPatterns(value: string): string[] {
+  const normalized = ' ' + String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  return Object.entries(PATTERN_ALIASES).filter(([, aliases]) => aliases.some(alias => normalized.includes(' ' + alias.replace(/[^a-z0-9]+/g, ' ').trim() + ' '))).map(([key]) => key);
 }
 function colorShades(c: string): string[] {
   const base = normalizeColor(c) ?? c.toLowerCase().replace(/[^a-z -]/g, "").trim();
