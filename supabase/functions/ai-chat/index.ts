@@ -391,6 +391,7 @@ Deno.serve(async (req) => {
   let phoneHash: string | null = session.phone_hash;
   let resolved = session.resolved;
   let leadCaptured = session.lead_captured;
+  let specialOrderEmailAlertSent: boolean | null = null;
   const memory = await loadMemory(deviceHash);
 
   const tools = {
@@ -701,6 +702,7 @@ Deno.serve(async (req) => {
             kind: "Special order", name: contactName, phone: contactPhone, email: contactEmail,
             interest: leadPayload.interest, sessionId: session.id,
           });
+          specialOrderEmailAlertSent = emailAlertSent;
           phoneHash = await hash("phone:" + contactPhone);
           leadCaptured = true;
           if (!emailAlertSent) console.error("Special-order request saved, but store email alert was not delivered.");
@@ -716,8 +718,9 @@ Deno.serve(async (req) => {
           lines: lines.map((l) => ({ name: l.product.name, size: l.selectedSize, quantity: l.quantity, line_total: l.price })),
           problems,
           special_order: specialOrder,
+          admin_email_alert_sent: specialOrderEmailAlertSent,
           next_step: specialOrder.length
-            ? "Some pieces are short in stock. Explain how many are available now, that the rest is a SPECIAL ORDER, and that the admin has been notified immediately and will contact them using the details they shared. Then tell them to tap 'Continue to payment'."
+            ? "Some pieces are short in stock. Explain how many are available now and that the rest is a SPECIAL ORDER. Check admin_email_alert_sent: only say the store has been emailed if it is true. If false, say the request was saved but the email alert could not be delivered, and offer the store WhatsApp contact. Then tell them to tap 'Continue to payment'."
             : "Tell the customer to tap 'Continue to payment' below to enter delivery details and pay via Pesapal/M-Pesa.",
         };
       },
