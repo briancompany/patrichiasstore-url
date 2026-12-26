@@ -429,68 +429,67 @@ Deno.serve(async (req) => {
       execute: async ({ text: t, school, type, color, size }) => {
         toolsUsed.add("search_products");
         let q = admin.from("products").select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)").limit(100);
-        // Recover the requested colour from the original customer message as well as
-        // the model's tool arguments, so a missed tool argument cannot drop the filter.
-        const requestedColor = normalizeColor(color) ?? detectColor(`${text} ${t ?? ""}`);
+        // Extract all requested colours and patterns from the original message as well as tool arguments.
+        const requestedColors = [...new Set([...detectColors(String(text) + ' ' + String(t ?? '') + ' ' + String(color ?? '')), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
+        const requestedPatterns = detectPatterns(String(text) + ' ' + String(t ?? ''));
         if (t) {
           let textSearch = sanitize(t, 60);
-          // Match colour separately against structured colours, names and descriptions.
-          if (requestedColor) {
-            const colourWords = new Set(colorShades(requestedColor).flatMap((shade) => shade.split(/\s+/)));
-            textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase())).join(" ");
-          }
-          const w = textSearch.replace(/[%_,()]/g, "").trim().replace(/\s+/g, " ");
-          if (w) q = q.or(`name.ilike.%${w}%,description.ilike.%${w}%`);
+          const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\s+/))));
+          const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().map((word) => word.toLowerCase()));
+          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase())).join(' ');
+          const w = textSearch.replace(/[%_,()]/g, '').trim().replace(/\s+/g, ' ');
+          if (w) q = q.or('name.ilike.%' + w + '%,description.ilike.%' + w + '%');
         }
-        if (type) q = q.eq("type", type);
+        if (type) q = q.eq('type', type);
         if (school) {
-          const s = sanitize(school, 80);
-          schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from("schools").select("id").ilike("name", `%${s.replace(/[%_]/g, "")}%`).limit(5);
+          const s = sanitize(school, 80); schoolsQueried.add(s.toLowerCase());
+          const { data: sc } = await admin.from('schools').select('id').ilike('name', '%' + s.replace(/[%_]/g, '') + '%').limit(5);
           const sIds = (sc ?? []).map((x) => x.id);
-          if (!sIds.length) return { products: [], note: "School not found; general products are available." };
-          q = q.in("school_id", sIds);
+          if (!sIds.length) return { products: [], note: 'School not found; general products are available.' };
+          q = q.in('school_id', sIds);
         }
         const { data: rawProducts, error } = await q;
-        if (error) throw new Error("product lookup failed");
-        const shades = requestedColor ? colorShades(requestedColor) : [];
+        if (error) throw new Error('product lookup failed');
         const candidates = rawProducts ?? [];
-        let data = candidates;
-        if (requestedColor) {
-          const metadataMatches = candidates.filter((p) => {
-            const colourText = [p.name, p.description ?? "", ...((p.colors as string[] | null) ?? [])].join(" ");
-            return containsColor(colourText, shades);
-          });
-          const metadataMatchIds = new Set(metadataMatches.map((p) => p.id));
-          // Only inspect a small number of unmatched catalogue photos; metadata remains
-          // authoritative when present, and image analysis is a fallback for missing colours.
-          const visualCandidates = candidates
-            .filter((p) => !metadataMatchIds.has(p.id) && typeof p.image_url === "string" && p.image_url.startsWith("https://"))
-            .slice(0, 3);
-          const visualResults = await Promise.all(visualCandidates.map(async (p) => ({
-            id: p.id,
-            matches: containsColor((await detectImageColors(String(p.id), p.image_url)).join(" "), shades),
-          })));
-          const visualMatchIds = new Set(visualResults.filter((p) => p.matches).map((p) => p.id));
-          data = candidates.filter((p) => metadataMatchIds.has(p.id) || visualMatchIds.has(p.id));
+        const describe = (p: (typeof candidates)[number]) => [p.name, p.description ?? '', ...((p.colors as string[] | null) ?? [])].join(' ');
+        const matchesMetadata = (p: (typeof candidates)[number]) => {
+          const info = describe(p);
+          return requestedColors.every((c) => containsColor(info, colorShades(c))) && requestedPatterns.every((pattern) => detectPatterns(info).includes(pattern));
+        };
+        const metadataMatches = candidates.filter(matchesMetadata);
+        const metadataMatchIds = new Set(metadataMatches.map((p) => p.id));
+        const needsVisualCheck = requestedColors.length > 0 || requestedPatterns.length > 0;
+        // Only inspect a bounded set of relevant products with missing/incomplete metadata.
+        const visualCandidates = needsVisualCheck ? candidates.filter((p) => !metadataMatchIds.has(p.id) && typeof p.image_url === 'string' && p.image_url.startsWith('https://')).slice(0, 8) : [];
+        const visualResults: { id: string; attributes: VisualAttributes }[] = [];
+        for (let i = 0; i < visualCandidates.length; i += 4) {
+          const batch = visualCandidates.slice(i, i + 4);
+          visualResults.push(...await Promise.all(batch.map(async (p) => ({ id: p.id, attributes: await detectImageAttributes(String(p.id), p.image_url) }))));
         }
-        data = data.slice(0, 8);
-        const { data: flash } = await admin.rpc("get_active_flash_sales");
+        const visualById = new Map(visualResults.map((item) => [item.id, item.attributes]));
+        const visualMatchIds = new Set(visualResults.filter(({ attributes }) => requestedColors.every((c) => attributes.colors.includes(c)) && requestedPatterns.every((pattern) => attributes.patterns.includes(pattern))).map((item) => item.id));
+        const exactIds = new Set([...metadataMatchIds, ...visualMatchIds]);
+        const exactMatches = candidates.filter((p) => exactIds.has(p.id));
+        // When nothing can be verified, show relevant alternatives without claiming an exact match.
+        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 8);        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
-        const products = (data ?? []).map((p) => {
+        const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
+          const visual = visualById.get(String(p.id));
+          const metadataVerified = matchesMetadata(p);
+          const visualVerified = visualMatchIds.has(p.id);
           return {
-            id: p.id,
-            name: p.name,
-            type: p.type,
+            id: p.id, name: p.name, type: p.type,
             colours: (p.colors as string[] | null) ?? [],
-            colours_and_details: (p.description ?? "").slice(0, 160),
+            colours_and_details: (p.description ?? "").slice(0, 200),
             school: (p.schools as { name?: string } | null)?.name ?? "General",
             in_stock: p.in_stock && p.stock_quantity > 0,
             stock: p.stock_quantity,
             flash_sale_price: fmap.get(p.id) ?? null,
             sizes,
             requested_size_available: size ? sizes.some((s) => s.size.toLowerCase() === size.toLowerCase()) : null,
+            requested_attributes_verified: !needsVisualCheck || metadataVerified || visualVerified,
+            match_basis: metadataVerified ? "catalogue metadata" : visualVerified ? "product image" : "alternative; requested attributes unverified",
             image: p.image_url,
           };
         });
@@ -506,7 +505,13 @@ Deno.serve(async (req) => {
         }
         return {
           products: products.map(({ image: _i, ...rest }) => rest),
-          note: products.length ? "Photos of the top matches are shown to the customer." : "No exact catalogue match. Do not claim the requested colour is available; offer to check other colours or a special order.",
+          requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
+          exact_match_found: exactMatches.length > 0,
+          note: exactMatches.length
+            ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
+            : products.length
+              ? "No exact match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
+              : "No relevant catalogue item found. Do not claim availability; offer a custom enquiry or store contact.",
         };
       },
     }),
