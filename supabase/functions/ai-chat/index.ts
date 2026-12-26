@@ -987,7 +987,19 @@ Deno.serve(async (req) => {
       stopWhen: stepCountIs(10),
     });
     reply = (result.text ?? "").trim();
-    if (!reply) reply = "Sorry, I didn't catch that. Could you say it another way? / Samahani, tafadhali rudia.";
+    if (!reply) {
+      if (diagnosticNotes.includes("school_not_found")) {
+        reply = "I couldn't find that school in our registered list. Could you confirm the school's name? We can also help with a custom uniform quotation.";
+      } else if (diagnosticNotes.includes("school_match_ambiguous")) {
+        reply = "I found more than one school with a similar name. Could you confirm which school you mean so I show the correct uniforms?";
+      } else if (diagnosticNotes.includes("school_found_without_assigned_products")) {
+        reply = "That school is registered in our system, but its school-specific uniform products haven't been listed yet. We can still help with samples and a quotation.";
+      } else if (diagnosticNotes.includes("school_found_with_assigned_products") && cards.some((card) => card.type === "products")) {
+        reply = "I found the uniforms listed for that school. Please view the product cards below, and tell me which item, size or price you'd like to know about.";
+      } else {
+        reply = "Sorry, I couldn't complete that search just now. Please rephrase your question or contact our team on WhatsApp 0726 075 180.";
+      }
+    }
   } catch (e) {
     failed = true;
     const err = e as { statusCode?: number; message?: string; responseBody?: string };
