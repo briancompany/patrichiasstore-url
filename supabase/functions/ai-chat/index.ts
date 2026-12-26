@@ -142,9 +142,16 @@ async function detectImageColors(productId: string, imageUrl: string): Promise<s
 }
 
 function escapeHtml(value: string): string {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[ch] ?? ch);
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case "&": return "&amp;";
+      case "<": return "&lt;";
+      case ">": return "&gt;";
+      case '"': return "&quot;";
+      case "'": return "&#39;";
+      default: return ch;
+    }
+  });
 }
 
 async function notifyStoreLead(input: {
@@ -172,7 +179,7 @@ async function notifyStoreLead(input: {
   const result = await sendGmail({
     to: recipient,
     subject: `New Patrichia chatbot enquiry — ${input.kind}`,
-    text: rows.map(([label, value]) => `${label}: ${value}`).join("\\n"),
+    text: rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
     html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
   });
   if (!result.success) console.error("Chat lead email alert failed:", result.error);
