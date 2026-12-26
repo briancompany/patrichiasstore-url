@@ -588,7 +588,8 @@ Deno.serve(async (req) => {
         const exactMatches = candidates.filter((p) => exactIds.has(p.id));
         if (needsVisualCheck && exactMatches.length === 0) diagnosticNotes.push('no_verified_exact_colour_pattern_match');
         // When nothing can be verified, show relevant alternatives without claiming an exact match.
-        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 40);\n        const { data: flash } = await admin.rpc("get_active_flash_sales");
+        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 40);
+        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
         const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
@@ -620,14 +621,17 @@ Deno.serve(async (req) => {
           });
         }
         return {
-          school_found: school ? Boolean(resolvedSchool) : null,\n          school_name: resolvedSchool?.name ?? null,\n          school_has_assigned_products: schoolHasAssignedProducts,\n          requested_product_found: requestedProductFound,\n          products: products.map(({ image: _i, ...rest }) => rest),
+          school_found: school ? Boolean(resolvedSchool) : null,
+          school_name: resolvedSchool?.name ?? null,\n          school_has_assigned_products: schoolHasAssignedProducts,\n          requested_product_found: requestedProductFound,\n          products: products.map(({ image: _i, ...rest }) => rest),
           requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
           exact_match_found: exactMatches.length > 0,
-          note: exactMatches.length
-            ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
-            : products.length
-              ? "No exact match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
-              : (school && resolvedSchool ? "The school is registered but has no assigned products yet. Offer a custom quotation enquiry; do not say the school is unknown." : "No relevant general catalogue item found. Offer a custom enquiry or store contact."),
+          note: school && schoolHasAssignedProducts && !requestedProductFound
+            ? "The school has assigned products, but the specifically requested garment was not identified. The returned products are actual assigned alternatives; explain that the requested garment was not found."
+            : exactMatches.length
+              ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
+              : products.length
+                ? "No exact colour/pattern match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
+                : (school && resolvedSchool ? "The school is registered but has no assigned products yet. Offer a custom quotation enquiry; do not say the school is unknown." : "No relevant general catalogue item found. Offer a custom enquiry or store contact."),
         };
       },
     }),
