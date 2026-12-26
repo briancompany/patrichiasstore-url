@@ -580,10 +580,6 @@ export default function AdminSystemMonitor() {
               <Activity className="h-4 w-4" />
               <span className="hidden sm:inline">Status</span>
             </TabsTrigger>
-            <TabsTrigger value="chatbot" className="gap-2">
-              <Zap className="h-4 w-4" />
-              <span className="hidden sm:inline">AI Chatbot</span>
-            </TabsTrigger>
             <TabsTrigger value="security" className="gap-2">
               <Shield className="h-4 w-4" />
               <span className="hidden sm:inline">Security</span>
