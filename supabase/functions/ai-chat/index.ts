@@ -238,6 +238,61 @@ function normalizePhone(input: string): string | null {
 
 const maskPhones = (t: string) => t.replace(/(\+?\d[\d\s-]{7,}\d)/g, "[phone]");
 
+// School matching tolerates punctuation, word order, St/Saint variants and small typos.
+function schoolTokens(value: string): string[] {
+  const ignored = new Set(["high", "school", "secondary", "the", "of", "do", "you", "have", "uniform", "uniforms", "sare", "za", "please"]);
+  return String(value ?? "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/)
+    .filter((word) => word && !ignored.has(word))
+    .map((word) => word === "st" ? "saint" : word.length > 4 && word.endsWith("s") ? word.slice(0, -1) : word);
+}
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = row[0]; row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const old = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diagonal = old;
+    }
+  }
+  return row[b.length];
+}
+function schoolMatchScore(query: string, name: string): number {
+  const q = schoolTokens(query), n = schoolTokens(name);
+  if (!q.length || !n.length) return 0;
+  const matched = q.filter((word) => n.some((candidate) =>
+    word === candidate || (Math.min(word.length, candidate.length) >= 5 && editDistance(word, candidate) <= 1)
+  ));
+  if (q.length === 1) return matched.length && n.includes(q[0]) ? 1 : 0;
+  return matched.length / Math.max(q.length, Math.min(n.length, q.length + 1));
+}
+async function findSchoolMatches(query: string) {
+  const clean = sanitize(query, 120);
+  const { data, error } = await admin.from("schools").select("id, name").order("name").limit(2000);
+  if (error) throw new Error("school lookup failed");
+  return (data ?? []).map((school) => ({ ...school, score: schoolMatchScore(clean, school.name) }))
+    .filter((school) => school.score >= 0.6)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 8);
+}
+async function getProductsForSchool(schoolId: string) {
+  const [{ data: links, error: linksError }, { data: legacy, error: legacyError }] = await Promise.all([
+    admin.from("school_products").select("product_id").eq("school_id", schoolId).limit(1000),
+    admin.from("products").select("id").eq("school_id", schoolId).limit(1000),
+  ]);
+  if (linksError || legacyError) {
+    console.error("school product relationship lookup failed", String(linksError?.message ?? legacyError?.message ?? "unknown").slice(0, 180));
+    throw new Error("school product lookup failed");
+  }
+  const ids = [...new Set([...(links ?? []).map((row) => row.product_id), ...(legacy ?? []).map((row) => row.id)].filter(Boolean))];
+  if (!ids.length) return [];
+  const { data, error } = await admin.from("products")
+    .select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)")
+    .in("id", ids).limit(1000);
+  if (error) throw new Error("assigned product lookup failed");
+  return data ?? [];
+}
+
+
 // ---------- system prompt ----------
 function systemPrompt(memory: Record<string, unknown> | null) {
   return `You are "Patrichia", the friendly shop assistant for Patrichia's Store (Patrichia Kavingo Uniforms), a school uniform shop in Nairobi, Kenya.
@@ -254,7 +309,7 @@ STORE FACTS (only use these, never invent others):
 - Order tracking: customers need their phone number AND their order code (starts with PS-).
 
 RULES:
-- The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers.
+- The shop catalogue changes often (new products are added regularly). ALWAYS call search_products / search_schools for every product, price or stock question, even if you answered a similar question earlier in the chat. Never guess a price or stock level, and never rely on old answers. When a customer mentions a school, resolve its identity despite punctuation, word order, St/Saint variants or minor typos. If the school exists, search its assigned products. A school with assigned products must return the requested garment when present; if the customer asks for all uniforms, list all assigned products. If the requested garment is not assigned, show the school assigned products as alternatives. If the school exists but has zero assigned products, say only that school-specific listings are unavailable yet and offer a quotation enquiry. If the school is not registered or the match is ambiguous, ask for clarification. Never confuse these cases.
 - To order: help the customer choose product, size and quantity step by step, then call prepare_order. The website then shows a "Continue to payment" button. Orders are NEVER placed through WhatsApp.
 - WhatsApp (whatsapp_handoff) is only for questions, complaints or talking to a person. Never for placing or paying for orders.
 - If a customer shows interest but doesn't finish, politely ask for their name and phone and call capture_lead.
@@ -439,19 +494,24 @@ Deno.serve(async (req) => {
 
   const tools = {
     search_schools: tool({
-      description: "Find schools registered in the store by name.",
-      inputSchema: z.object({ query: z.string().describe("Part of the school name") }),
+      description: "Find a registered school despite punctuation, word order, St/Saint variants or small spelling mistakes. Distinguish a missing school from a school with no assigned products.",
+      inputSchema: z.object({ query: z.string().describe("The school name mentioned by the customer") }),
       execute: async ({ query }) => {
         toolsUsed.add("search_schools");
-        const q = sanitize(query, 80);
+        const q = sanitize(query, 120);
         schoolsQueried.add(q.toLowerCase());
-        const { data } = await admin.from("schools").select("id, name").ilike("name", `%${q.replace(/[%_]/g, "")}%`).limit(10);
-        return { schools: data ?? [], note: data?.length ? undefined : "No matching school. We can still make generic or custom uniforms." };
+        const matches = await findSchoolMatches(q);
+        const ambiguous = matches.length > 1 && matches[0].score - matches[1].score < 0.08;
+        return {
+          schools: matches.map(({ id, name, score }) => ({ id, name, confidence: Math.round(score * 100) })),
+          ambiguous,
+          note: matches.length ? "School identity matched. Check assigned products separately; a school match does not guarantee product assignments." : "School not found in the registered school list. Ask for clarification or offer a custom enquiry.",
+        };
       },
     }),
     search_products: tool({
       description:
-        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Filter by school and uniform type. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
+        "Look up uniform products with colours, sizes, prices (Ksh), stock and photos. Resolve school names flexibly and retrieve assignments from school_products and legacy products.school_id. If a requested item is not found but the school has products, return the assigned catalogue as alternatives. If text and type are null, return all products assigned to that school. Extract and match every requested colour, accent colour and pattern from the customer's full message, using structured product colours and descriptions first, then cached product-image verification when needed.",
       inputSchema: z.object({
         text: z.string().nullable().describe("Words in the product name/description, e.g. sweater, stripe"),
         school: z.string().nullable().describe("School name, or null for general uniforms"),
@@ -463,30 +523,50 @@ Deno.serve(async (req) => {
       }),
       execute: async ({ text: t, school, type, color, size }) => {
         toolsUsed.add("search_products");
-        let q = admin.from("products").select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)").limit(100);
-        // Extract all requested colours and patterns from the original message as well as tool arguments.
-        const requestedColors = [...new Set([...detectColors(String(text) + ' ' + String(t ?? '') + ' ' + String(color ?? '')), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
-        const requestedPatterns = detectPatterns(String(text) + ' ' + String(t ?? ''));
-        if (t) {
-          let textSearch = sanitize(t, 60);
-          const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\s+/))));
-          const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().map((word) => word.toLowerCase()));
-          const fillerWords = new Set(['with','and','for','the','a','an','of','in','on','plain','solid']);
-          textSearch = textSearch.split(/\s+/).filter((word) => !colourWords.has(word.toLowerCase()) && !patternWords.has(word.toLowerCase()) && !fillerWords.has(word.toLowerCase())).join(' ');
-          const w = textSearch.replace(/[%_,()]/g, '').trim().replace(/\s+/g, ' ');
-          if (w) q = q.or('name.ilike.%' + w + '%,description.ilike.%' + w + '%');
-        }
-        if (type) q = q.eq('type', type);
+        const requestedColors = [...new Set([...detectColors(String(text) + " " + String(t ?? "") + " " + String(color ?? "")), ...(normalizeColor(color) ? [normalizeColor(color)!] : [])])];
+        const requestedPatterns = detectPatterns(String(text) + " " + String(t ?? ""));
+        let candidates: any[] = [];
+        let resolvedSchool: { id: string; name: string } | null = null;
+        let schoolHasAssignedProducts: boolean | null = null;
         if (school) {
-          const s = sanitize(school, 80); schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from('schools').select('id').ilike('name', '%' + s.replace(/[%_]/g, '') + '%').limit(5);
-          const sIds = (sc ?? []).map((x) => x.id);
-          if (!sIds.length) return { products: [], note: 'School not found; general products are available.' };
-          q = q.in('school_id', sIds);
+          const s = sanitize(school, 120);
+          schoolsQueried.add(s.toLowerCase());
+          const matches = await findSchoolMatches(s);
+          if (!matches.length) {
+            diagnosticNotes.push("school_not_found");
+            return { school_found: false, school_has_assigned_products: false, products: [], note: "School not found in the registered database. Ask the customer to confirm the name or offer a custom quotation enquiry. Do not silently search general products." };
+          }
+          if (matches.length > 1 && matches[0].score - matches[1].score < 0.08) {
+            diagnosticNotes.push("school_match_ambiguous");
+            return { school_found: false, ambiguous_school: true, school_matches: matches.slice(0, 5).map(({ id, name }) => ({ id, name })), products: [], note: "Several schools have similar names. Ask which school the customer means before showing school-specific products." };
+          }
+          resolvedSchool = { id: matches[0].id, name: matches[0].name };
+          candidates = await getProductsForSchool(resolvedSchool.id);
+          schoolHasAssignedProducts = candidates.length > 0;
+          diagnosticNotes.push(schoolHasAssignedProducts ? "school_found_with_assigned_products" : "school_found_without_assigned_products");
+        } else {
+          const { data: rawProducts, error } = await admin.from("products")
+            .select("id, name, type, description, colors, sizes, in_stock, stock_quantity, image_url, schools(name)")
+            .is("school_id", null).limit(1000);
+          if (error) { diagnosticNotes.push("product_catalog_query_failed"); throw new Error("product lookup failed"); }
+          candidates = rawProducts ?? [];
         }
-        const { data: rawProducts, error } = await q;
-        if (error) { diagnosticNotes.push('product_catalog_query_failed'); throw new Error('product lookup failed'); }
-        const candidates = rawProducts ?? [];
+        const allSchoolCandidates = candidates;
+        if (type) candidates = candidates.filter((p) => p.type === type);
+        const meaningfulTerms = schoolTokens(String(t ?? "")).filter((word) =>
+          !["shirt", "shirts", "trouser", "trousers", "skirt", "skirts", "sweater", "sweaters", "sock", "socks", "tie", "ties", "tracksuit", "tracksuits", "uniform", "uniforms"].includes(word)
+        );
+        let productTextMatches = candidates;
+        if (meaningfulTerms.length) {
+          productTextMatches = candidates.filter((p) => {
+            const haystack = schoolTokens([p.name, p.type, p.description ?? ""].join(" ")).join(" ");
+            return meaningfulTerms.every((term) => haystack.includes(term));
+          });
+        }
+        const requestedProductFound = (!type && !meaningfulTerms.length) || productTextMatches.length > 0;
+        if (productTextMatches.length) candidates = productTextMatches;
+        else if (school && allSchoolCandidates.length) candidates = allSchoolCandidates;
+        const requestedSize = size;
         const describe = (p: (typeof candidates)[number]) => [p.name, p.description ?? '', ...((p.colors as string[] | null) ?? [])].join(' ');
         const matchesMetadata = (p: (typeof candidates)[number]) => {
           const info = describe(p);
@@ -508,7 +588,7 @@ Deno.serve(async (req) => {
         const exactMatches = candidates.filter((p) => exactIds.has(p.id));
         if (needsVisualCheck && exactMatches.length === 0) diagnosticNotes.push('no_verified_exact_colour_pattern_match');
         // When nothing can be verified, show relevant alternatives without claiming an exact match.
-        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 8);        const { data: flash } = await admin.rpc("get_active_flash_sales");
+        const data = (exactMatches.length ? exactMatches : candidates).slice(0, 40);\n        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
         const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
@@ -518,7 +598,7 @@ Deno.serve(async (req) => {
             id: p.id, name: p.name, type: p.type,
             colours: (p.colors as string[] | null) ?? [],
             colours_and_details: (p.description ?? "").slice(0, 200),
-            school: (p.schools as { name?: string } | null)?.name ?? "General",
+            school: (p.schools as { name?: string } | null)?.name ?? resolvedSchool?.name ?? "General",
             in_stock: p.in_stock && p.stock_quantity > 0,
             stock: p.stock_quantity,
             flash_sale_price: fmap.get(p.id) ?? null,
@@ -529,7 +609,7 @@ Deno.serve(async (req) => {
             image: p.image_url,
           };
         });
-        const withImg = products.filter((p) => p.image).slice(0, 4);
+        const withImg = products.filter((p) => p.image);
         if (withImg.length) {
           cards.push({
             type: "products",
@@ -540,14 +620,14 @@ Deno.serve(async (req) => {
           });
         }
         return {
-          products: products.map(({ image: _i, ...rest }) => rest),
+          school_found: school ? Boolean(resolvedSchool) : null,\n          school_name: resolvedSchool?.name ?? null,\n          school_has_assigned_products: schoolHasAssignedProducts,\n          requested_product_found: requestedProductFound,\n          products: products.map(({ image: _i, ...rest }) => rest),
           requested_attributes: { colors: requestedColors, patterns: requestedPatterns },
           exact_match_found: exactMatches.length > 0,
           note: exactMatches.length
             ? "Requested attributes were verified from catalogue metadata or product image. Explain the match basis and current stock accurately."
             : products.length
               ? "No exact match could be verified. These are relevant alternatives only; clearly say requested colours/patterns are unverified and invite the customer to choose or contact the store."
-              : "No relevant catalogue item found. Do not claim availability; offer a custom enquiry or store contact.",
+              : (school && resolvedSchool ? "The school is registered but has no assigned products yet. Offer a custom quotation enquiry; do not say the school is unknown." : "No relevant general catalogue item found. Offer a custom enquiry or store contact."),
         };
       },
     }),
@@ -560,16 +640,21 @@ Deno.serve(async (req) => {
       }),
       execute: async ({ school, exclude_types }) => {
         toolsUsed.add("suggest_matching_items");
-        let q = admin.from("products").select("id, name, type, sizes, in_stock, stock_quantity, schools(name)").eq("in_stock", true).gt("stock_quantity", 0).limit(40);
+        let data: any[] = [];
         if (school) {
-          const s = sanitize(school, 80);
+          const s = sanitize(school, 120);
           schoolsQueried.add(s.toLowerCase());
-          const { data: sc } = await admin.from("schools").select("id").ilike("name", `%${s.replace(/[%_]/g, "")}%`).limit(5);
-          const sIds = (sc ?? []).map((x) => x.id);
-          if (sIds.length) q = q.in("school_id", sIds);
-          else q = q.is("school_id", null);
-        } else q = q.is("school_id", null);
-        const { data } = await q;
+          const matches = await findSchoolMatches(s);
+          if (matches.length && !(matches.length > 1 && matches[0].score - matches[1].score < 0.08)) {
+            data = await getProductsForSchool(matches[0].id);
+          }
+        } else {
+          const { data: general } = await admin.from("products")
+            .select("id, name, type, sizes, in_stock, stock_quantity, schools(name)")
+            .is("school_id", null).limit(1000);
+          data = general ?? [];
+        }
+        data = data.filter((p) => p.in_stock && p.stock_quantity > 0);
         const ex = new Set(exclude_types.map((x) => x.toLowerCase()));
         const byType = new Map<string, unknown>();
         for (const p of data ?? []) {
