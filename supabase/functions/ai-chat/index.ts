@@ -906,7 +906,7 @@ Deno.serve(async (req) => {
         const p = phone ? normalizePhone(phone) : null;
         const cleanEmail = sanitize(email, 254).toLowerCase();
         if (!name || !sanitize(name, 80)) return { ok: false, error: "Please ask for the customer's name." };
-        if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}$/i.test(cleanEmail)) return { ok: false, error: "Please ask for a valid email address before submitting the request." };
+        if (!/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(cleanEmail)) return { ok: false, error: "Please ask for a valid email address before submitting the request." };
         if (phone && !p) return { ok: false, error: "Please ask for a valid Kenyan phone number." };
         const { error } = await admin.from("chat_leads").insert({
           session_id: session.id,
