@@ -428,6 +428,7 @@ Deno.serve(async (req) => {
 
   const started = Date.now();
   const toolsUsed = new Set<string>();
+  const diagnosticNotes: string[] = [];
   const schoolsQueried = new Set<string>();
   const cards: Record<string, unknown>[] = [];
   let phoneHash: string | null = session.phone_hash;
@@ -484,7 +485,7 @@ Deno.serve(async (req) => {
           q = q.in('school_id', sIds);
         }
         const { data: rawProducts, error } = await q;
-        if (error) throw new Error('product lookup failed');
+        if (error) { diagnosticNotes.push('product_catalog_query_failed'); throw new Error('product lookup failed'); }
         const candidates = rawProducts ?? [];
         const describe = (p: (typeof candidates)[number]) => [p.name, p.description ?? '', ...((p.colors as string[] | null) ?? [])].join(' ');
         const matchesMetadata = (p: (typeof candidates)[number]) => {
@@ -501,9 +502,11 @@ Deno.serve(async (req) => {
           const batch = visualCandidates.slice(i, i + 4);
           visualResults.push(...await Promise.all(batch.map(async (p) => ({ id: p.id, attributes: await detectImageAttributes(String(p.id), p.image_url) }))));
         }
+        if (visualResults.some(({ attributes }) => !attributes.verified)) diagnosticNotes.push('some_product_images_could_not_be_verified');
         const visualMatchIds = new Set(visualResults.filter(({ attributes }) => requestedColors.every((c) => attributes.colors.includes(c)) && requestedPatterns.every((pattern) => attributes.patterns.includes(pattern))).map((item) => item.id));
         const exactIds = new Set([...metadataMatchIds, ...visualMatchIds]);
         const exactMatches = candidates.filter((p) => exactIds.has(p.id));
+        if (needsVisualCheck && exactMatches.length === 0) diagnosticNotes.push('no_verified_exact_colour_pattern_match');
         // When nothing can be verified, show relevant alternatives without claiming an exact match.
         const data = (exactMatches.length ? exactMatches : candidates).slice(0, 8);        const { data: flash } = await admin.rpc("get_active_flash_sales");
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
@@ -904,7 +907,7 @@ Deno.serve(async (req) => {
     phone_hash: phoneHash,
     query_preview: maskPhones(text).slice(0, 200),
     response_ms: responseMs,
-    tools_used: [...toolsUsed],
+    tools_used: [...toolsUsed, ...diagnosticNotes.map((note) => 'diagnostic:' + note)],
     schools_queried: [...schoolsQueried].filter(Boolean).slice(0, 10),
     failed,
     error: errMsg ? maskPhones(errMsg) : null,
