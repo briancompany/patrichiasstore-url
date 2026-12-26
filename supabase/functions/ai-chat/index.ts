@@ -553,13 +553,17 @@ Deno.serve(async (req) => {
         }
         const allSchoolCandidates = candidates;
         if (type) candidates = candidates.filter((p) => p.type === type);
+        const colourWords = new Set(requestedColors.flatMap((c) => colorShades(c).flatMap((shade) => shade.split(/\\s+/))));
+        const patternWords = new Set(Object.values(PATTERN_ALIASES).flat().flatMap((word) => schoolTokens(word)));
+        const schoolNameWords = new Set(school ? schoolTokens(school) : []);
+        const garmentWords = new Set(["shirt", "shirts", "trouser", "trousers", "skirt", "skirts", "sweater", "sweaters", "sock", "socks", "tie", "ties", "tracksuit", "tracksuits", "uniform", "uniforms"]);
         const meaningfulTerms = schoolTokens(String(t ?? "")).filter((word) =>
-          !["shirt", "shirts", "trouser", "trousers", "skirt", "skirts", "sweater", "sweaters", "sock", "socks", "tie", "ties", "tracksuit", "tracksuits", "uniform", "uniforms"].includes(word)
+          !colourWords.has(word) && !patternWords.has(word) && !schoolNameWords.has(word) && !garmentWords.has(word)
         );
         let productTextMatches = candidates;
         if (meaningfulTerms.length) {
           productTextMatches = candidates.filter((p) => {
-            const haystack = schoolTokens([p.name, p.type, p.description ?? ""].join(" ")).join(" ");
+            const haystack = schoolTokens([p.name, p.type, p.description ?? "", ...((p.colors as string[] | null) ?? [])].join(" ")).join(" ");
             return meaningfulTerms.every((term) => haystack.includes(term));
           });
         }
