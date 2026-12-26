@@ -177,14 +177,23 @@ async function notifyStoreLead(input: {
   const htmlRows = rows.map(([label, value]) =>
     `<tr><th align="left" style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(label)}</th><td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(value)}</td></tr>`
   ).join("");
-  const result = await sendGmail({
+  const message = {
     to: recipient,
     subject: `New Patrichia chatbot enquiry — ${input.kind}`,
     text: rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
     html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><h2>New chatbot customer enquiry</h2><p>A customer has submitted details through the Patrichia Store chatbot.</p><table style="border-collapse:collapse;width:100%">${htmlRows}</table><p style="color:#666;font-size:12px">This alert was sent to the store's configured Gmail account.</p></div>`,
-  });
-  if (!result.success) console.error("Chat lead email alert failed:", result.error);
-  return result.success;
+  };
+  let lastError = "unknown email delivery error";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const result = await sendGmail(message);
+      if (result.success) return true;
+      lastError = result.error ?? lastError;
+    } catch (error) { lastError = error instanceof Error ? error.message : String(error); }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+  }
+  console.error("Chat lead email alert failed after 3 attempts:", lastError.slice(0, 240));
+  return false;
 }
 
 function sanitize(input: string, max = MAX_INPUT): string {
@@ -475,7 +484,6 @@ Deno.serve(async (req) => {
         const fmap = new Map((flash ?? []).map((f: { product_id: string; sale_price: number }) => [f.product_id, f.sale_price]));
         const products = data.map((p) => {
           const sizes = (Array.isArray(p.sizes) ? p.sizes : []).map((s: { size: string; price: number }) => ({ size: s.size, price: s.price }));
-          const visual = visualById.get(String(p.id));
           const metadataVerified = matchesMetadata(p);
           const visualVerified = visualMatchIds.has(p.id);
           return {
