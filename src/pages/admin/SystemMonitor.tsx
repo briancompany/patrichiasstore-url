@@ -41,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ServerLogsPanel } from '@/components/admin/ServerLogsPanel';
+import { CustomerActivityMonitorPanel } from '@/components/admin/CustomerActivityMonitorPanel';
 
 interface HealthCheck {
   name: string;
@@ -574,7 +575,7 @@ export default function AdminSystemMonitor() {
         </Card>
 
         {/* Tabs */}
-        <Tabs defaultValue="status" className="space-y-4">
+        <Tabs defaultValue="server-logs" className="space-y-4">
           <TabsList className="grid w-full grid-cols-3 sm:grid-cols-9 h-auto">
             <TabsTrigger value="status" className="gap-2">
               <Activity className="h-4 w-4" />
@@ -586,7 +587,11 @@ export default function AdminSystemMonitor() {
             </TabsTrigger>
             <TabsTrigger value="server-logs" className="gap-2">
               <Server className="h-4 w-4" />
-              <span className="hidden sm:inline">Logs</span>
+              <span className="hidden sm:inline">Live SOC</span>
+            </TabsTrigger>
+            <TabsTrigger value="customer-activity" className="gap-2">
+              <Users className="h-4 w-4" />
+              <span className="hidden sm:inline">Customer Activity</span>
             </TabsTrigger>
             <TabsTrigger value="sec-testing" className="gap-2">
               <Bug className="h-4 w-4" />
@@ -749,6 +754,10 @@ export default function AdminSystemMonitor() {
 
           <TabsContent value="server-logs" className="space-y-4">
             <ServerLogsPanel />
+          </TabsContent>
+
+          <TabsContent value="customer-activity" className="space-y-4">
+            <CustomerActivityMonitorPanel />
           </TabsContent>
 
           {/* Security Testing Tab */}
