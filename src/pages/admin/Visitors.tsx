@@ -478,8 +478,9 @@ export default function Visitors() {
                         {Array.from({ length: 200 }, (_, index) => {
                           const x = (index % 20) * 5;
                           const y = Math.floor(index / 20) * 10;
-                          const cell = (clickMapQ.data ?? []).find((item) => item.x_bucket === x && item.y_bucket === y)
-                            ?? (x === 95 ? (clickMapQ.data ?? []).find((item) => item.x_bucket === 100 && item.y_bucket === y) : undefined);
+                          const cell = (clickMapQ.data ?? []).find((item) =>
+                            item.x_bucket === (x === 95 ? 100 : x) && item.y_bucket === (y === 90 ? 100 : y)
+                          );
                           const count = cell?.clicks ?? 0;
                           const intensity = count / clickMax;
                           const background = count === 0
