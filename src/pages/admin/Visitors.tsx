@@ -105,6 +105,8 @@ export default function Visitors() {
     refetchInterval: autoRefresh ? 15000 : false,
   });
 
+  const livePresenceQ = useQuery({ queryKey: ['visitors-live-presence'], queryFn: async () => { const { data, error } = await supabase.rpc('visitor_live_presence'); if (error) throw error; return (data ?? {}) as Record<string, number>; }, refetchInterval: autoRefresh ? 10000 : false });
+
   const callClicksQ = useQuery({
     queryKey: ['visitors-call-clicks', range],
     queryFn: async () => {
@@ -183,14 +185,14 @@ export default function Visitors() {
   const clickMax = Math.max(1, ...(clickMapQ.data ?? []).map((c) => c.clicks));
   const pageClickMax = Math.max(1, ...(pagesQ.data ?? []).map((p) => p.clicks));
 
-  const liveCount = feedQ.data?.filter((f) => Date.now() - new Date(f.created_at).getTime() < 5 * 60000).length ?? 0;
+  const recentFeedEvents = feedQ.data?.filter((f) => Date.now() - new Date(f.created_at).getTime() < 5 * 60000).length ?? 0;
 
-  const analyticsError = [summaryQ.error, callClicksQ.error, feedQ.error, listQ.error, pagesQ.error, clickMapQ.error, timelineQ.error]
+  const analyticsError = [summaryQ.error, livePresenceQ.error, callClicksQ.error, feedQ.error, listQ.error, pagesQ.error, clickMapQ.error, timelineQ.error]
     .find((error) => error instanceof Error);
 
   const stats = [
     { icon: Users, label: 'Visitors', value: s.visitors ?? 0, sub: `${s.returning ?? 0} returning` },
-    { icon: Radio, label: 'Live now', value: s.live_now ?? 0, sub: `${liveCount} active in feed` },
+    { icon: Radio, label: 'Live now', value: livePresenceQ.data?.live_now ?? 0, sub: 'active sessions · 2-min window' },
     { icon: Eye, label: 'Page views', value: s.pageviews ?? 0, sub: `${s.today ?? 0} today · ${s.week ?? 0} this week` },
     { icon: ShoppingCart, label: 'Conversion', value: `${s.conversion ?? 0}%`, sub: `${s.abandoned ?? 0} abandoned carts` },
     { icon: MessageSquare, label: 'WhatsApp clicks', value: s.whatsapp_clicks ?? 0, sub: 'tap-to-chat interest' },
@@ -260,7 +262,7 @@ export default function Visitors() {
         <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
           <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="feed">Live Feed{liveCount > 0 ? ` (${liveCount})` : ''}</TabsTrigger>
+            <TabsTrigger value="feed">Live Feed{recentFeedEvents > 0 ? ` (${recentFeedEvents})` : ''}</TabsTrigger>
             <TabsTrigger value="clicks">Click Map</TabsTrigger>
             <TabsTrigger value="visitors">Visitors</TabsTrigger>
             <TabsTrigger value="vnb">Didn't Buy</TabsTrigger>
@@ -269,9 +271,10 @@ export default function Visitors() {
 
           {/* ================= OVERVIEW ================= */}
           <TabsContent value="overview" className="mt-3 space-y-4 w-full min-w-0">
+            <Card className="border-emerald-500/30 bg-emerald-500/[0.035]"><CardContent className="p-4 md:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-emerald-600"><span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />CUSTOMERS ONLINE NOW</div><div className="mt-2 flex items-baseline gap-2"><span className="text-4xl font-bold tabular-nums text-foreground">{livePresenceQ.isLoading ? '—' : livePresenceQ.data?.live_now ?? 0}</span><span className="text-xs text-muted-foreground">active anonymous visitors</span></div><p className="mt-1 text-[10px] text-muted-foreground">Counted while a visible storefront tab refreshes its heartbeat within the last 2 minutes.</p></div><Badge variant={livePresenceQ.isError ? 'destructive' : 'outline'}>{livePresenceQ.isError ? 'PRESENCE UNAVAILABLE' : autoRefresh ? 'LIVE · 10s REFRESH' : 'PAUSED'}</Badge></div>{livePresenceQ.isError && <p role="alert" className="mt-3 text-xs text-destructive">Live presence could not be loaded. Apply the live-presence database migration and verify admin RPC access.</p>}<div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{[['Product viewers', livePresenceQ.data?.product_viewers ?? 0], ['School browsers', livePresenceQ.data?.school_browsers ?? 0], ['Cart / checkout', livePresenceQ.data?.cart_activity ?? 0], ['Other pages', livePresenceQ.data?.other_browsers ?? 0]].map(([label, count]) => <div key={String(label)} className="rounded-lg border border-border/70 bg-background/70 p-3"><div className="text-xl font-semibold tabular-nums">{count}</div><div className="mt-1 text-[10px] text-muted-foreground">{label}</div></div>)}</div><p className="mt-2 text-[10px] text-muted-foreground">Counts are distinct anonymous visitor IDs active in the last 2 minutes. Multiple devices or browsers cannot always be identified as the same person.</p></CardContent></Card>
             <ActivityRadar
               title="STOREFRONT ACTIVITY RADAR"
-              description="Customer interactions recorded by the first-party visitor tracker"
+              description="Recorded customer interactions. Each dot is an event, not a currently online customer."
               signals={(feedQ.data ?? []).slice(0, 36).map((event, index) => ({
                 id: `${event.visitor_id}-${event.event_type}-${event.created_at}-${index}`,
                 label: EVENT_LABELS[event.event_type] ?? event.event_type,
