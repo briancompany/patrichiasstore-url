@@ -50,14 +50,6 @@ interface HealthCheck {
   icon: typeof Activity;
 }
 
-interface SecurityLog {
-  id: string;
-  type: 'login_failed' | 'login_success' | 'access_denied' | 'system_warning';
-  message: string;
-  timestamp: Date;
-  email?: string;
-}
-
 interface WarmUpSchedule {
   enabled: boolean;
   frequency: 'daily' | 'weekly' | 'custom';
@@ -75,11 +67,6 @@ export default function AdminSystemMonitor() {
   const [warmUpProgress, setWarmUpProgress] = useState(0);
   const [warmUpStage, setWarmUpStage] = useState('');
   const [isSafeMode, setIsSafeMode] = useState(false);
-  const [securityLogs, setSecurityLogs] = useState<SecurityLog[]>([]);
-  const [backupStatus, setBackupStatus] = useState<{
-    lastBackup: Date | null;
-    status: 'healthy' | 'warning' | 'error';
-  }>({ lastBackup: null, status: 'healthy' });
   const [warmUpSchedule, setWarmUpSchedule] = useState<WarmUpSchedule>({
     enabled: false,
     frequency: 'daily',
@@ -279,25 +266,6 @@ export default function AdminSystemMonitor() {
     }
   }, [stats, runHealthChecks]);
 
-  // Simulate security logs (in production, these would come from a database)
-  useEffect(() => {
-    setSecurityLogs([
-      {
-        id: '1',
-        type: 'login_success',
-        message: 'Admin login successful',
-        email: 'brianmuia777@gmail.com',
-        timestamp: new Date(),
-      },
-    ]);
-    
-    // Set backup status (simulated - in production would check actual backups)
-    setBackupStatus({
-      lastBackup: new Date(Date.now() - 24 * 60 * 60 * 1000), // 24 hours ago
-      status: 'healthy',
-    });
-  }, []);
-
   // Calculate next run time based on schedule
   const calculateNextRun = (schedule: WarmUpSchedule): Date | null => {
     if (!schedule.enabled) return null;
@@ -483,15 +451,6 @@ export default function AdminSystemMonitor() {
     }
   };
 
-  const getSecurityLogIcon = (type: SecurityLog['type']) => {
-    switch (type) {
-      case 'login_success': return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case 'login_failed': return <XCircle className="h-4 w-4 text-red-600" />;
-      case 'access_denied': return <Lock className="h-4 w-4 text-red-600" />;
-      case 'system_warning': return <AlertTriangle className="h-4 w-4 text-amber-600" />;
-    }
-  };
-
   const overallHealth = healthChecks.some(c => c.status === 'error')
     ? 'error'
     : healthChecks.some(c => c.status === 'warning')
@@ -576,14 +535,10 @@ export default function AdminSystemMonitor() {
 
         {/* Tabs */}
         <Tabs defaultValue="server-logs" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3 sm:grid-cols-9 h-auto">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 h-auto">
             <TabsTrigger value="status" className="gap-2">
               <Activity className="h-4 w-4" />
               <span className="hidden sm:inline">Status</span>
-            </TabsTrigger>
-            <TabsTrigger value="security" className="gap-2">
-              <Shield className="h-4 w-4" />
-              <span className="hidden sm:inline">Security</span>
             </TabsTrigger>
             <TabsTrigger value="server-logs" className="gap-2">
               <Server className="h-4 w-4" />
@@ -696,62 +651,6 @@ export default function AdminSystemMonitor() {
           </TabsContent>
 
           {/* Security Tab */}
-          <TabsContent value="security" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Shield className="h-5 w-5" />
-                  Security Activity
-                </CardTitle>
-                <CardDescription>
-                  Recent login attempts and security events
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {securityLogs.length === 0 ? (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <Eye className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                      <p>No security events to display</p>
-                    </div>
-                  ) : (
-                    securityLogs.map((log) => (
-                      <div
-                        key={log.id}
-                        className="flex items-center gap-4 p-3 rounded-lg bg-muted/50"
-                      >
-                        {getSecurityLogIcon(log.type)}
-                        <div className="flex-1">
-                          <p className="font-medium text-sm">{log.message}</p>
-                          {log.email && (
-                            <p className="text-xs text-muted-foreground">{log.email}</p>
-                          )}
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {format(log.timestamp, 'HH:mm:ss')}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-primary/20 bg-primary/5">
-              <CardContent className="p-4">
-                <div className="flex items-start gap-3">
-                  <Info className="h-5 w-5 text-primary mt-0.5" />
-                  <div>
-                    <p className="font-medium text-foreground">Admin Access</p>
-                    <p className="text-sm text-muted-foreground">
-                      Only brianmuia777@gmail.com has admin access. All other login attempts are automatically blocked.
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
           <TabsContent value="server-logs" className="space-y-4">
             <ServerLogsPanel />
           </TabsContent>
@@ -832,71 +731,19 @@ export default function AdminSystemMonitor() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <HardDrive className="h-5 w-5" />
-                  Backup Status
+                  Backup verification
                 </CardTitle>
-                <CardDescription>
-                  Database backup health and recovery options
-                </CardDescription>
+                <CardDescription>Backup state is not currently exposed to this application monitor.</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className={`flex items-center gap-4 p-4 rounded-lg border ${getStatusColor(backupStatus.status)}`}>
-                  <HardDrive className="h-6 w-6" />
-                  <div className="flex-1">
-                    <p className="font-medium">Automatic Daily Backups</p>
-                    <p className="text-sm opacity-80">
-                      {backupStatus.lastBackup 
-                        ? `Last backup: ${format(backupStatus.lastBackup, 'dd/MM/yyyy HH:mm')}`
-                        : 'No backups recorded'
-                      }
-                    </p>
-                  </div>
-                  {getStatusIcon(backupStatus.status)}
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Card className="bg-muted/50">
-                    <CardContent className="p-4">
-                      <h4 className="font-medium mb-2">What's Backed Up</h4>
-                      <ul className="text-sm text-muted-foreground space-y-1">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          Products & Inventory
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          Orders & Order Items
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          Schools & Logos
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          Pricing Chart
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          Payment Records
-                        </li>
-                      </ul>
-                    </CardContent>
-                  </Card>
-
-                  <Card className="bg-muted/50">
-                    <CardContent className="p-4">
-                      <h4 className="font-medium mb-2">Backup Info</h4>
-                      <p className="text-sm text-muted-foreground">
-                        Backups are managed automatically by the cloud infrastructure.
-                        Data is encrypted and stored securely with point-in-time recovery capabilities.
-                      </p>
-                    </CardContent>
-                  </Card>
+              <CardContent>
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+                  <p className="font-medium">Not verified by this dashboard</p>
+                  <p className="mt-1 text-muted-foreground">No backup timestamp or healthy status is being inferred. Check the backup schedule and restore-point records in the Lovable Cloud project controls.</p>
                 </div>
               </CardContent>
             </Card>
           </TabsContent>
 
-          {/* Control Tab */}
           <TabsContent value="control" className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <Card>
