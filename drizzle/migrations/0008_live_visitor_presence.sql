@@ -47,11 +47,11 @@ AS $$
     'live_now', (SELECT count(DISTINCT visitor_id) FROM active),
     'active_sessions', (SELECT count(*) FROM active),
     'unique_visitors', (SELECT count(DISTINCT visitor_id) FROM active),
-    'product_viewers', (SELECT count(DISTINCT visitor_id) FROM active WHERE page ILIKE '/product/%' OR page ILIKE '/products/%'),
+    'product_viewers', (SELECT count(DISTINCT visitor_id) FROM active WHERE page ILIKE '/shop/product/%' OR page ILIKE '/product/%' OR page ILIKE '/products/%'),
     'school_browsers', (SELECT count(DISTINCT visitor_id) FROM active WHERE page ILIKE '/school/%' OR page ILIKE '/schools/%' OR page ILIKE '/uniform-shop/%'),
     'cart_activity', (SELECT count(DISTINCT visitor_id) FROM active WHERE page ILIKE '%/cart%' OR page ILIKE '%/checkout%'),
     'other_browsers', (SELECT count(DISTINCT visitor_id) FROM active WHERE NOT (
-      page ILIKE '/product/%' OR page ILIKE '/products/%' OR page ILIKE '/school/%'
+      page ILIKE '/shop/product/%' OR page ILIKE '/product/%' OR page ILIKE '/products/%' OR page ILIKE '/school/%'
       OR page ILIKE '/schools/%' OR page ILIKE '/uniform-shop/%'
       OR page ILIKE '%/cart%' OR page ILIKE '%/checkout%')),
     'updated_at', now()
