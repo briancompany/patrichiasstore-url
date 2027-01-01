@@ -22,6 +22,7 @@ const STORAGE_KEY = "ps_visitor_id";
 const SESSION_KEY = "ps_visitor_session";
 const FLUSH_SIZE = 8;
 const FLUSH_INTERVAL_MS = 5000;
+const PRESENCE_INTERVAL_MS = 45000;
 const MAX_QUEUE = 60;
 const MAX_BATCH = 40;
 const INTERNAL_PREFIX = ["/admin", "/staff"];
@@ -162,6 +163,12 @@ function closePage(): void {
   maxScrollPct = 0;
 }
 
+async function recordPresence(): Promise<void> {
+  if (!initialised || isInternal() || document.visibilityState !== 'visible' || !navigator.onLine) return;
+  const { error } = await supabase.rpc('record_visitor_presence', { _visitor_id: getVisitorId(), _session_id: getSessionId(), _page: location.pathname + location.search, _device_type: deviceType() });
+  if (error) console.warn('Visitor presence could not be refreshed.', error);
+}
+
 function openPage(): void {
   closePage();
   if (isInternal()) return;
@@ -169,6 +176,7 @@ function openPage(): void {
   pageEnteredAt = Date.now();
   maxScrollPct = scrollPct();
   track("page_view");
+  void recordPresence();
 }
 
 export function trackVisitorEvent(
@@ -236,5 +244,7 @@ export function initVisitorTracking(): void {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") onHide();
   });
-  window.addEventListener("online", () => void flush());
+  window.addEventListener("online", () => { void flush(); void recordPresence(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void recordPresence(); });
+  window.setInterval(() => void recordPresence(), PRESENCE_INTERVAL_MS);
 }
