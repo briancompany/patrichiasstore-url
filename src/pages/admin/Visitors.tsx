@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { format, subHours } from 'date-fns';
 import { ChatbotAnalytics } from '@/components/admin/ChatbotAnalytics';
+import { ActivityRadar } from '@/components/admin/ActivityRadar';
 
 const RANGES = [
   { value: '24h', label: 'Last 24 hours', hours: 24 },
@@ -268,6 +269,17 @@ export default function Visitors() {
 
           {/* ================= OVERVIEW ================= */}
           <TabsContent value="overview" className="mt-3 space-y-4 w-full min-w-0">
+            <ActivityRadar
+              title="STOREFRONT ACTIVITY RADAR"
+              description="Customer interactions recorded by the first-party visitor tracker"
+              signals={(feedQ.data ?? []).slice(0, 36).map((event, index) => ({
+                id: `${event.visitor_id}-${event.event_type}-${event.created_at}-${index}`,
+                label: EVENT_LABELS[event.event_type] ?? event.event_type,
+                category: event.event_type,
+                occurredAt: event.created_at,
+              }))}
+              live={autoRefresh}
+            />
             {/* Funnel */}
             <Card>
               <CardHeader className="pb-2">
@@ -436,9 +448,9 @@ export default function Visitors() {
 
                 {clickPage === '' && (
                   <div className="text-xs text-muted-foreground">
-                    {pagesQ.isLoading ? 'Loading available pages…' : (pagesQ.data ?? []).length > 0
-                      ? 'Choose any visited page above. Pages remain selectable even before their first click.'
-                      : 'No public page views recorded in this date range yet. Visit the storefront, then refresh this panel.'}
+                    {pagesQ.isLoading ? 'Loading pages with recorded clicks…' : (pagesQ.data ?? []).length > 0
+                      ? 'Choose a page with recorded click coordinates. Pages without click events are not listed yet.'
+                      : 'No click events recorded in this date range. The page-view and customer activity reports remain available in Overview and Live Feed.'}
                     {(pagesQ.data ?? []).length > 0 && (
                       <span className="inline-flex flex-wrap gap-1.5 mt-2">
                         {(pagesQ.data ?? []).slice(0, 12).map((p) => (
@@ -453,31 +465,49 @@ export default function Visitors() {
 
                 {clickPage !== '' && (
                   <>
-                    <div className="relative w-full max-w-2xl aspect-video rounded border border-border bg-muted/40 overflow-hidden">
-                      {clickMapQ.isLoading && <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">loading clicks…</div>}
-                      {clickMapQ.data?.length === 0 && <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">No clicks recorded on this page in this range.</div>}
-                      {(clickMapQ.data ?? []).map((c) => {
-                        const a = 0.15 + (c.clicks / clickMax) * 0.85;
-                        return (
-                          <div
-                            key={`${c.x_bucket}-${c.y_bucket}`}
-                            title={`${c.clicks} clicks`}
-                            className="absolute rounded-full -translate-x-1/2 -translate-y-1/2"
-                            style={{
-                              left: `${Math.max(0, Math.min(100, c.x_bucket))}%`,
-                              top: `${Math.max(0, Math.min(100, c.y_bucket))}%`,
-                              width: '10%',
-                              height: '10%',
-                              backgroundColor: `hsl(var(--primary) / ${a.toFixed(2)})`,
-                              filter: 'blur(2px)',
-                            }}
-                          />
-                        );
-                      })}
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs text-muted-foreground">Page-coordinate intensity · 20 columns × 10 rows</div>
+                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                        <span>Low</span>
+                        <span className="h-2.5 w-16 rounded-full bg-gradient-to-r from-emerald-950 via-emerald-500 to-amber-400" />
+                        <span>High</span>
+                      </div>
                     </div>
-                    <div className="mt-2 text-[10px] text-muted-foreground">
-                      {clickPage || '/'} · {(clickMapQ.data ?? []).reduce((t, c) => t + c.clicks, 0)} clicks mapped
+                    <div className="relative w-full max-w-4xl overflow-hidden rounded-xl border border-emerald-900/30 bg-[#07130f] p-2 sm:p-3">
+                      <div className="grid grid-cols-20 gap-1" style={{ gridTemplateColumns: 'repeat(20, minmax(0, 1fr))' }}>
+                        {Array.from({ length: 200 }, (_, index) => {
+                          const x = (index % 20) * 5;
+                          const y = Math.floor(index / 20) * 10;
+                          const cell = (clickMapQ.data ?? []).find((item) =>
+                            item.x_bucket === (x === 95 ? 100 : x) && item.y_bucket === (y === 90 ? 100 : y)
+                          );
+                          const count = cell?.clicks ?? 0;
+                          const intensity = count / clickMax;
+                          const background = count === 0
+                            ? 'rgba(16, 48, 36, 0.42)'
+                            : intensity > 0.7
+                              ? `rgba(245, 158, 11, ${0.35 + intensity * 0.55})`
+                              : `rgba(16, 185, 129, ${0.25 + intensity * 0.7})`;
+                          return (
+                            <div
+                              key={`${x}-${y}`}
+                              title={`Horizontal ${x}–${x + 5}% · vertical ${y}–${y + 10}% · ${count} clicks`}
+                              className="aspect-square min-w-0 rounded-[2px] border border-emerald-200/5 transition-colors"
+                              style={{ backgroundColor: background }}
+                            />
+                          );
+                        })}
+                      </div>
+                      {clickMapQ.isLoading && <div className="absolute inset-0 flex items-center justify-center bg-[#07130f]/75 text-xs text-emerald-100">Loading recorded click coordinates…</div>}
+                      {!clickMapQ.isLoading && (clickMapQ.data ?? []).length === 0 && <div className="absolute inset-0 flex items-center justify-center bg-[#07130f]/75 px-4 text-center text-xs text-emerald-100">No clicks recorded on this page in this date range.</div>}
                     </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                      <span className="break-all">{clickPage || '/'}</span>
+                      <span>{(clickMapQ.data ?? []).reduce((t, item) => t + item.clicks, 0).toLocaleString()} recorded clicks mapped</span>
+                    </div>
+                    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+                      This view shows actual recorded page-coordinate click density. It is not a screenshot overlay; the original page layout is not stored with these events.
+                    </p>
                   </>
                 )}
               </CardContent>

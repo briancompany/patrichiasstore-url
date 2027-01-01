@@ -9,6 +9,7 @@ import { AlertTriangle, Activity, Clock, RefreshCw, ShieldAlert, type LucideIcon
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
 import type { ServerLogRow } from '@/lib/server-log';
+import { ActivityRadar } from '@/components/admin/ActivityRadar';
 
 export function ServerLogsPanel() {
   const [logs, setLogs] = useState<ServerLogRow[]>([]);
@@ -16,6 +17,7 @@ export function ServerLogsPanel() {
   const [eventType, setEventType] = useState('all');
   const [period, setPeriod] = useState('24');
   const [search, setSearch] = useState('');
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
   const alerted = useRef(new Set<string>());
 
   const load = async () => {
@@ -29,8 +31,8 @@ export function ServerLogsPanel() {
       const row = payload.new as ServerLogRow;
       setLogs((current) => [row, ...current].slice(0, 500));
       if (row.severity === 'critical' && !alerted.current.has(row.id)) { alerted.current.add(row.id); toast.error(`Critical security alert: ${row.message}`); }
-    }).subscribe();
-    return () => { supabase.removeChannel(channel); };
+    }).subscribe((status) => setRealtimeConnected(status === 'SUBSCRIBED'));
+    return () => { setRealtimeConnected(false); void supabase.removeChannel(channel); };
   }, []);
 
   const types = Array.from(new Set(logs.map((log) => log.event_type))).sort();
@@ -38,7 +40,11 @@ export function ServerLogsPanel() {
   const errorCount = logs.filter((log) => log.severity === 'error' || log.severity === 'critical' || (log.status_code || 0) >= 400).length;
   const criticalCount = logs.filter((log) => log.severity === 'critical').length;
   const slow = logs.filter((log) => (log.response_time_ms || 0) >= 2500).length;
-  const suspicious = logs.filter((log) => log.event_type.includes('security') || log.event_type.includes('auth_failed')).length;
+  const suspicious = logs.filter((log) => !['security_test', 'security_simulation_result'].includes(log.event_type) && (log.event_type.includes('security') || log.event_type.includes('auth_failed'))).length;
+  const radarSignals = logs
+    .filter((log) => !['security_test', 'security_simulation_result'].includes(log.event_type))
+    .slice(0, 36)
+    .map((log) => ({ id: log.id, label: log.message, category: log.event_type, occurredAt: log.occurred_at, severity: log.severity }));
   const chart = useMemo(() => {
     const buckets = new Map<string, { time: string; traffic: number; errors: number; response: number; samples: number }>();
     [...logs].reverse().forEach((log) => { const time = new Date(log.occurred_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); const value = buckets.get(time) || { time, traffic: 0, errors: 0, response: 0, samples: 0 }; value.traffic += 1; if ((log.status_code || 0) >= 400 || ['error', 'critical'].includes(log.severity)) value.errors += 1; if (log.response_time_ms !== null) { value.response += log.response_time_ms; value.samples += 1; } buckets.set(time, value); });
@@ -47,6 +53,7 @@ export function ServerLogsPanel() {
   const badgeClass = (value: string) => value === 'critical' ? 'bg-destructive text-destructive-foreground' : value === 'error' ? 'bg-destructive/15 text-destructive' : value === 'warning' ? 'bg-accent text-accent-foreground' : 'bg-primary/10 text-primary';
 
   return <div className="space-y-4">
+    <ActivityRadar title="SERVER EVENT RADAR" description="Live application and security telemetry from recorded server logs" signals={radarSignals} live={realtimeConnected} />
     {criticalCount > 0 && <div className="border border-destructive bg-destructive/10 p-4 rounded-md flex gap-3"><ShieldAlert className="h-5 w-5 text-destructive" /><div><p className="font-bold text-destructive">{criticalCount} critical event{criticalCount === 1 ? '' : 's'} detected</p><p className="text-sm text-foreground">Review the event feed immediately.</p></div></div>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([
       ['Recent activity', logs.length, Activity], ['Errors', errorCount, AlertTriangle], ['Slow requests', slow, Clock], ['Suspicious', suspicious, ShieldAlert],
