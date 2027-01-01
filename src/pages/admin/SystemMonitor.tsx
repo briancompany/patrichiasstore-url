@@ -27,9 +27,7 @@ import {
   HardDrive,
   Receipt,
   Lock,
-  Eye,
   XCircle,
-  Info,
   FileText,
   BookOpen,
   Bug,
@@ -37,8 +35,6 @@ import {
 import { format } from 'date-fns';
 import { SecurityMonitorPanel } from '@/components/admin/SecurityMonitorPanel';
 import { toast } from 'sonner';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ServerLogsPanel } from '@/components/admin/ServerLogsPanel';
 import { CustomerActivityMonitorPanel } from '@/components/admin/CustomerActivityMonitorPanel';
