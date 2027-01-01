@@ -2172,6 +2172,8 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_visitor_presence: { Args: { _device_type: string; _page: string; _session_id: string; _visitor_id: string }; Returns: boolean }
+      visitor_live_presence: { Args: Record<PropertyKey, never>; Returns: Json }
       visitor_call_clicks: {
         Args: { _from: string; _to: string }
         Returns: number
