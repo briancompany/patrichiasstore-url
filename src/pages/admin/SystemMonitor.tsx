@@ -162,24 +162,24 @@ export default function AdminSystemMonitor() {
     // Check server status
     checks.push({
       name: 'Server Status',
-      status: isSafeMode ? 'warning' : 'healthy',
-      message: isSafeMode ? 'Running in Safe Mode' : 'Active and operational',
+      status: 'warning',
+      message: isSafeMode ? 'Local safe-mode indicator enabled; server state is not independently verified' : 'Server uptime is not independently verified by this dashboard',
       icon: Server,
     });
 
     // Check Pesapal payment gateway
     checks.push({
       name: 'Pesapal Gateway',
-      status: 'healthy',
-      message: 'Payment gateway reachable',
+      status: 'warning',
+      message: 'Live gateway reachability is not verified by this dashboard',
       icon: CreditCard,
     });
 
     // Check M-Pesa Paybill
     checks.push({
       name: 'M-Pesa Paybill',
-      status: 'healthy',
-      message: 'Paybill 247247 configured',
+      status: 'warning',
+      message: 'Payment channel is configured; live provider status is not available here',
       icon: CreditCard,
     });
 
@@ -249,8 +249,8 @@ export default function AdminSystemMonitor() {
     // Check storage
     checks.push({
       name: 'File Storage',
-      status: 'healthy',
-      message: 'Storage buckets active',
+      status: 'warning',
+      message: 'Storage bucket availability is not independently checked here',
       icon: HardDrive,
     });
 
